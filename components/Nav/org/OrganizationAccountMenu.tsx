@@ -74,27 +74,18 @@ const OrganizationAccountMenu = ({ compact = false, accountName }: { compact?: b
     router.push("/");
   };
 
-  if (isLoading) {
-    return (
-      <Button variant="ghost" className="w-full justify-start" disabled aria-label="Loading accounts">
-        <Building2 className="h-4 w-4 mr-2" />
-        {!compact && "Loading…"}
-      </Button>
-    );
-  }
-
   const canUsePersonal = organizations.length === 0 || organizations.some(org => ["OWNER", "ADMIN"].includes(org.members[0]?.role ?? ""));
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="h-auto min-h-10 w-full justify-start gap-2 overflow-hidden text-left" aria-label="Switch account or workspace">
           <UserAvatar linked={false} userId={access.userId} name={accountName} className="size-7" />
-          {!compact && <><span className="min-w-0 flex-1"><span className="block truncate text-sm">{accountName || "My account"}</span><span className="block truncate text-xs text-muted-foreground">{currentOrg?.name || "Personal workspace"}</span></span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /></>}
+          {!compact && <><span className="min-w-0 flex-1"><span className="block truncate text-sm">{accountName || "My account"}</span><span className="block truncate text-xs text-muted-foreground">{currentOrg?.name || access.organizationName}</span></span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /></>}
         </Button>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent side="top" align="start" className="w-[250px]">
-        <DropdownMenuLabel>Switch Workspace</DropdownMenuLabel>
+        <DropdownMenuLabel>Switch Workspace</DropdownMenuLabel>{isLoading && <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Loading workspaces…</DropdownMenuLabel>}
         <DropdownMenuSeparator />
 
         {/* Personal Workspace */}

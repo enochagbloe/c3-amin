@@ -4,7 +4,7 @@ const entries = new Map<string, Entry>();
 let scope = "", revision = 0;
 export function setPrivateCacheScope(next: string) { if (scope !== next) { clearPrivateCache(); scope = next; } }
 export function clearPrivateCache() { entries.clear(); revision++; }
-export function peekPrivateCache<T>(url: string): T | null { const item = entries.get(scope + ":" + url); return item?.value !== undefined && Date.now() - item.at < 30000 ? item.value as T : null; }
+export function peekPrivateCache<T>(url: string, expectedScope?: string): T | null { if(expectedScope !== undefined && expectedScope !== scope) return null; const item = entries.get(scope + ":" + url); return item?.value !== undefined && Date.now() - item.at < 30000 ? item.value as T : null; }
 export async function readPrivateCache<T>(url: string, loader: () => Promise<T>, fresh = false): Promise<T> {
  if (!scope) return loader();
  const key = scope + ":" + url; const existing = entries.get(key);
