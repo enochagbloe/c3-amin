@@ -1,4 +1,6 @@
 "use client";
+import { MemberProfileLink } from "./MemberProfileContext";
+import UserAvatar from "@/components/shared/UserAvatar";
 import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -69,14 +71,14 @@ export default function TeamMembers({
                   key={member.id}
                   className="flex flex-wrap items-center justify-between gap-3 py-4"
                 >
-                  <div>
+                  <div className="flex min-w-0 items-center gap-3"><UserAvatar userId={member.userId} name={member.user?.name} /><div>
                     <p className="font-medium">
-                      {member.user?.name ?? "Member"}
+                      <MemberProfileLink className="text-left hover:underline" userId={member.userId}>{member.user?.name ?? "Member"}</MemberProfileLink>
                     </p>
                     <p className="break-all text-sm text-muted-foreground">
                       {member.user?.email}
                     </p>
-                  </div>
+                  </div></div>
                   <div className="flex items-center gap-3">
                     <Badge variant="outline">{member.role.toLowerCase()}</Badge>
                     {member.role !== "OWNER" && (

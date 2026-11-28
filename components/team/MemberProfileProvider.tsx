@@ -1,0 +1,24 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { MemberProfileContext as Context } from "./MemberProfileContext";
+import Link from "next/link";
+import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { Mail, Phone, CalendarDays } from "lucide-react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import UserAvatar from "@/components/shared/UserAvatar";
+import { useOrganizationAccess } from "@/components/organizations/OrganizationAccessProvider";
+import { budgetApi } from "@/lib/budget-requests/client";
+type Person = { id: string; name: string; bio: string | null; email: string | null; phone: string | null; role: string; joinedAt: string; isReviewer: boolean; isFinalApprover: boolean; isSelf: boolean };
+
+export function MemberProfileProvider({ children }: { children: React.ReactNode }) {
+ const query = useSearchParams(), router = useRouter(), pathname = usePathname(); const deepLink = query.get("member");
+ const access = useOrganizationAccess(); const [id,setId] = useState<string | null>(null); const [person,setPerson] = useState<Person | null>(null); const [error,setError] = useState(""); const [revision,setRevision] = useState(0); const previousFocus = useRef<HTMLElement | null>(null);
+ useEffect(() => { setId(null); },[access.organizationId]);
+ useEffect(() => { if(deepLink && /^[a-f0-9-]{36}$/.test(deepLink)) setId(deepLink); },[deepLink]);
+ function close() {setId(null); if(deepLink) {const next=new URLSearchParams(query.toString()); next.delete("member");router.replace(pathname+(next.size ? "?"+next.toString() : ""),{scroll:false});}}
+ useEffect(() => { setPerson(null); setError(""); if (!id) return; const controller = new AbortController(); budgetApi<Person>(`/api/organizations/${access.organizationId}/people/${id}`,{signal:controller.signal}).then(setPerson).catch(error => {if(error.name !== "AbortError") setError(error.message);}); return () => controller.abort(); },[id,access.organizationId,revision]);
+ const open = (userId: string) => { previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setId(userId); };
+ return <Context.Provider value={open}>{children}<Sheet open={Boolean(id)} onOpenChange={value => { if(!value) close(); }}><SheetContent side="right" className="notification-panel h-svh w-full gap-0 overflow-y-auto p-0 sm:w-[32rem] sm:max-w-none" onCloseAutoFocus={event => {event.preventDefault();previousFocus.current?.focus();}}><SheetHeader className="px-6 pb-6 pt-6"><SheetTitle>Member profile</SheetTitle><SheetDescription>{access.organizationName}</SheetDescription></SheetHeader>{error ? <div className="space-y-4 p-6"><p role="alert" className="text-sm text-destructive">{error}</p><Button variant="outline" onClick={() => setRevision(value => value+1)}>Try again</Button></div> : !person ? <p role="status" className="p-6 text-sm text-muted-foreground">Loading member profile…</p> : <div className="space-y-8 px-6 pb-8"><header className="space-y-4"><UserAvatar userId={person.id} name={person.name} className="size-20 text-2xl" linked={false}/><h2 className="break-words text-2xl font-semibold">{person.name}</h2><div className="flex flex-wrap gap-2"><Badge variant="secondary">{person.role.toLowerCase()}</Badge>{person.isReviewer && <Badge variant="outline">Budget reviewer</Badge>}{person.isFinalApprover && <Badge variant="outline">Final approver</Badge>}</div></header><section className="space-y-3"><h3 className="font-semibold">About</h3><p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{person.bio || "This member hasn’t added a bio yet."}</p></section><section className="space-y-4 text-sm"><h3 className="font-semibold">Organization details</h3><p className="flex items-center gap-3 text-muted-foreground"><CalendarDays className="size-4"/>Joined {new Date(person.joinedAt).toLocaleDateString("en-GB",{year:"numeric",month:"long",day:"numeric",timeZone:"Africa/Accra"})}</p>{person.email && <p className="flex items-center gap-3"><Mail className="size-4 shrink-0"/><a className="break-all hover:underline" href={`mailto:${person.email}`}>{person.email}</a></p>}{person.phone && <p className="flex items-center gap-3"><Phone className="size-4 shrink-0"/><span>{person.phone}</span></p>}{person.email && <p className="text-xs text-muted-foreground">Contact details are visible only to this member and the owner.</p>}</section>{person.isSelf && <Button asChild variant="outline"><Link onClick={() => setId(null)} href={`/org/${access.organizationId}/settings?tab=personal`}>Edit my profile</Link></Button>}</div>}</SheetContent></Sheet></Context.Provider>;
+}

@@ -1,3 +1,4 @@
+import UserAvatar from "@/components/shared/UserAvatar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { BudgetRequest } from "@/lib/budget-requests/types";
 
@@ -23,7 +24,7 @@ export default function RequestHistory({
                     ? "Approval route updated by owner"
                     : `${event.stage === "MAIN" ? "Reviewer" : "Pastor"} ${event.action === "APPROVED" ? "approved" : "rejected"}`}
               </p>
-              <p className="text-sm text-muted-foreground">
+              <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground"><UserAvatar userId={event.actor.id} name={event.actor.name} className="size-6 text-[10px]" />
                 {event.actor.name} ·{" "}
                 {new Date(event.createdAt).toLocaleString()}
               </p>

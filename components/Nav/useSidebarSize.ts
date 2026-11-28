@@ -1,11 +1,11 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 export function useSidebarSize(key: string) {
   const [width, setWidth] = useState(280), [collapsed, setCollapsed] = useState(false), [maximum, setMaximum] = useState(620);
   const drag = useRef<{ x: number; width: number } | null>(null);
   const clamp = useCallback((value: number) => Math.max(220, Math.min(value, Math.floor(window.innerWidth * 0.45))), []);
   const save = useCallback((nextWidth: number, nextCollapsed: boolean) => { try { localStorage.setItem(key, JSON.stringify({ width: nextWidth, collapsed: nextCollapsed })); } catch {} }, [key]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     try { const stored = JSON.parse(localStorage.getItem(key) ?? "null"); if (stored && Number.isFinite(stored.width)) { setWidth(clamp(stored.width)); setCollapsed(stored.collapsed === true); } } catch {}
     const resize = () => { setMaximum(Math.floor(window.innerWidth * 0.45)); setWidth(current => clamp(current)); };
     resize(); window.addEventListener("resize", resize); return () => window.removeEventListener("resize", resize);

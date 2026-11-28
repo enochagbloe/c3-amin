@@ -1,5 +1,6 @@
 "use client";
 
+import UserAvatar from "@/components/shared/UserAvatar";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Plus, FileText, Clock, ShieldCheck } from "lucide-react";
@@ -8,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { budgetApi, budgetEndpoint } from "@/lib/budget-requests/client";
 import { budgetAmount, cashLabels, type BudgetRequest } from "@/lib/budget-requests/types";
+import ApprovalAttention from "./ApprovalAttention";
 import RequestStatus from "./RequestStatus";
 import { useOrganizationAccess } from "@/components/organizations/OrganizationAccessProvider";
 
@@ -44,7 +46,7 @@ export default function RequestsList({
     return () => controller.abort();
   }, [organizationId, scope, page, refresh]);
   return (
-    <main className="space-y-6 p-3 sm:p-6">
+    <main className="space-y-6 p-3 sm:p-6"><ApprovalAttention />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold">Budget requests</h1>
@@ -180,7 +182,7 @@ export default function RequestsList({
                             {request.title}
                           </Link>
                         </td>
-                        <td className="p-3">{request.requester.name}</td>
+                        <td className="p-3"><span className="flex items-center gap-2"><UserAvatar userId={request.requester.id} name={request.requester.name} />{request.requester.name}</span></td>
                         <td className="whitespace-nowrap p-3">
                           {budgetAmount(request.amount, request.currency)}
                         </td>

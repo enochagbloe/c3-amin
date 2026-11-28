@@ -2,11 +2,10 @@
 import BudgetOverview from "@/components/budget-requests/BudgetOverview";
 import { expenseTotals } from "@/lib/budget-requests/expense-totals";
 import React from "react";
-import { useParams, useRouter } from "next/navigation";
-import { getOrganization } from "@/lib/actions/org/organization.actions";
+import { useParams } from "next/navigation";
+import { useBudgetActivity } from "@/components/budget-requests/useBudgetActivity";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, DollarSign, Clock, CheckCircle, TrendingUp } from "lucide-react";
-import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import OrgChatPage from "@/app/org/[id]/propmt/page";
 import Link from "next/link";
@@ -30,44 +29,10 @@ type Organization = {
 };
 const OrgDashboardPage = () => {
     const params = useParams();
-    const router = useRouter();
     const orgId = params.id as string;
-    const [organization, setOrganization] = React.useState<Organization | null>(null);
-    const [isLoading, setIsLoading] = React.useState(true);
-    React.useEffect(() => {
-        const fetchOrganization = async () => {
-            try {
-                setIsLoading(true);
-                const result = await getOrganization({ organizationId: orgId });
-                if (result.success && result.data) {
-                    setOrganization(result.data as Organization);
-                }
-                else {
-                    toast.error("Failed to load organization");
-                    router.push("/organizations");
-                }
-            }
-            catch (error) {
-                toast.error("Something went wrong");
-                console.error(error);
-                router.push("/organizations");
-            }
-            finally {
-                setIsLoading(false);
-            }
-        };
-        if (orgId) {
-            fetchOrganization();
-        }
-    }, [orgId, router]);
-    if (isLoading || !organization) {
-        return (<div className="flex items-center justify-center min-h-screen">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
-          <p className="mt-4 text-muted-foreground">Loading dashboard...</p>
-        </div>
-      </div>);
-    }
+    const { data: organization, error, refresh } = useBudgetActivity<Organization>(`/api/organizations/${orgId}`);
+    if (error) return <div className="space-y-4 py-8"><p role="alert" className="text-sm text-destructive">{error}</p><Button variant="outline" onClick={() => void refresh()}>Try again</Button></div>;
+    if (!organization) return <div className="min-h-72 py-8"><p role="status" className="text-sm text-muted-foreground">Loading dashboard…</p></div>;
     const totalExpenses = expenseTotals(organization.expenses);
     const pendingExpenses = organization.expenses.filter((exp) => exp.status === "pending").length;
     const approvedExpenses = organization.expenses.filter((exp) => exp.status === "approved").length;

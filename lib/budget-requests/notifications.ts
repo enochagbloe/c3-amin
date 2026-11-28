@@ -38,7 +38,7 @@ export async function listNotifications(context: RequestContext, input?: unknown
     prisma.budgetNotification.findMany({ where: { ...where, ...(unreadOnly ? { readAt: null } : {}) }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 31, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}), select: { id: true, requestId: true, title: true, message: true, actorName: true, actorId: true, href: true, readAt: true, createdAt: true } }),
     prisma.budgetNotification.count({ where: { ...where, readAt: null } }),
   ]);
-  return { items: rows.slice(0, 30), unread, nextCursor: rows.length > 30 ? rows[29].id : null };
+  return { items: rows.slice(0, 30).map(row => row.title === "Member joined the organization" && row.actorId ? { ...row, href: `/org/${context.organizationId}/people/${row.actorId}` } : row), unread, nextCursor: rows.length > 30 ? rows[29].id : null };
 }
 export async function readNotifications(context: RequestContext, input: unknown) {
   const { id } = z.object({ id: z.string().uuid().optional() }).strict().parse(input);

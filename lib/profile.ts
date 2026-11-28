@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
 import { UnauthorizedError } from "@/lib/http.error";
 import { z } from "zod";
+import { profileImage } from "./profile-avatar";
 export const profileFields = {
   id: true,
   name: true,
@@ -9,6 +10,7 @@ export const profileFields = {
   email: true,
   phone: true,
   bio: true,
+  image: true,
 };
 export async function personalProfile() {
   const session = await auth();
@@ -23,6 +25,7 @@ export async function updatePersonalProfile(input: unknown) {
   if (!session?.user?.id) throw new UnauthorizedError();
   const data = z
     .object({
+      image: profileImage,
       name: z.string().trim().min(1).max(100),
       phone: z.string().trim().max(30),
       bio: z.string().trim().max(1000),

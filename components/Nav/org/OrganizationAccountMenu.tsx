@@ -1,5 +1,8 @@
 "use client";
 
+import UserAvatar from "@/components/shared/UserAvatar";
+import { useOrganizationAccess } from "@/components/organizations/OrganizationAccessProvider";
+import { clearPrivateCache } from "@/lib/client/private-cache";
 import { signOut } from "next-auth/react";
 import React from "react";
 import { useRouter, usePathname } from "next/navigation";
@@ -24,6 +27,7 @@ type Organization = {
 };
 
 const OrganizationAccountMenu = ({ compact = false, accountName }: { compact?: boolean; accountName?: string | null }) => {
+  const access = useOrganizationAccess();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -84,7 +88,7 @@ const OrganizationAccountMenu = ({ compact = false, accountName }: { compact?: b
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="h-auto min-h-10 w-full justify-start gap-2 overflow-hidden text-left" aria-label="Switch account or workspace">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-muted text-xs font-medium">{(accountName || currentOrg?.name || "C3").slice(0, 1).toUpperCase()}</span>
+          <UserAvatar linked={false} userId={access.userId} name={accountName} className="size-7" />
           {!compact && <><span className="min-w-0 flex-1"><span className="block truncate text-sm">{accountName || "My account"}</span><span className="block truncate text-xs text-muted-foreground">{currentOrg?.name || "Personal workspace"}</span></span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /></>}
         </Button>
       </DropdownMenuTrigger>
@@ -162,7 +166,7 @@ const OrganizationAccountMenu = ({ compact = false, accountName }: { compact?: b
           </>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => void signOut({ callbackUrl: "/sign-in" })}><LogOut className="mr-2 h-4 w-4" />Use another account / Sign out</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => { clearPrivateCache(); void signOut({ callbackUrl: "/sign-in" }); }}><LogOut className="mr-2 h-4 w-4" />Use another account / Sign out</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

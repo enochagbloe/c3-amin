@@ -1,4 +1,5 @@
 "use client";
+import { MemberProfileLink } from "./MemberProfileContext";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -7,6 +8,7 @@ import InvitationLink from "./InvitationLink";
 import { budgetApi } from "@/lib/budget-requests/client";
 type Invitation = {
   id: string;
+  acceptedById: string | null;
   email: string;
   status: string;
   expiresAt: string;
@@ -87,7 +89,7 @@ export default function PendingInvitations({
               className="flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4"
             >
               <div className="space-y-1">
-                <p className="break-all font-medium">{invitation.email}</p>
+                <p className="break-all font-medium">{invitation.status === "ACCEPTED" && invitation.acceptedById ? <MemberProfileLink className="text-left hover:underline" userId={invitation.acceptedById}>{invitation.email}</MemberProfileLink> : invitation.email}</p>
                 <div className="flex flex-wrap gap-2">
                   <Badge variant="outline">
                     {invitation.status === "PENDING" &&
@@ -113,6 +115,7 @@ export default function PendingInvitations({
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
+                {invitation.status === "ACCEPTED" && invitation.acceptedById && <Button asChild size="sm" variant="outline"><MemberProfileLink userId={invitation.acceptedById}>View member</MemberProfileLink></Button>}
                 {invitation.status === "PENDING" && (
                   <>
                     <Button type="button" variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => action(invitation, "link")}>Create new link</Button>

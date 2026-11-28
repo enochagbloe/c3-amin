@@ -12,8 +12,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { budgetApi } from "@/lib/budget-requests/client";
+import ProfilePhoto from "./ProfilePhoto";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 type Profile = {
+  image: string | null;
   name: string;
   email: string;
   username: string;
@@ -21,6 +24,7 @@ type Profile = {
   bio: string | null;
 };
 export default function PersonalSettings({ embedded = false }: { embedded?: boolean }) {
+  const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null),
     [saving, setSaving] = useState(false),
     [error, setError] = useState("");
@@ -43,12 +47,15 @@ export default function PersonalSettings({ embedded = false }: { embedded?: bool
         await budgetApi<Profile>("/api/profile", {
           method: "PATCH",
           body: JSON.stringify({
+            image: profile.image,
             name: profile.name,
             phone: profile.phone ?? "",
             bio: profile.bio ?? "",
           }),
         }),
       );
+      window.dispatchEvent(new Event("profile-avatar"));
+      router.refresh();
       toast.success("Personal settings saved");
     } catch (error) {
       setError((error as Error).message);
@@ -80,6 +87,7 @@ export default function PersonalSettings({ embedded = false }: { embedded?: bool
             <p>Loading profile…</p>
           ) : (
             <form onSubmit={save} className="space-y-4">
+              <ProfilePhoto name={profile.name} image={profile.image} onChange={image => setProfile({ ...profile, image })} disabled={saving} />
               <div className="space-y-2">
                 <Label htmlFor="profile-name">Name</Label>
                 <Input

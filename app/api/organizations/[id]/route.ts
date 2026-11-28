@@ -29,7 +29,7 @@ export async function GET(
       );
     }
 
-    return NextResponse.json(result, { status: 200 });
+    return NextResponse.json(result, { status: 200, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return handleError(error, "api") as APIErrorResponse;
   }
@@ -54,7 +54,7 @@ export async function PUT(
       return NextResponse.json(result, { status: 400 });
     }
 
-    return NextResponse.json(result, { status: 200 });
+    return NextResponse.json(result, { status: 200, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return handleError(error, "api") as APIErrorResponse;
   }
@@ -77,7 +77,7 @@ export async function DELETE(
       return NextResponse.json(result, { status: 400 });
     }
 
-    return NextResponse.json(result, { status: 200 });
+    return NextResponse.json(result, { status: 200, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return handleError(error, "api") as APIErrorResponse;
   }

@@ -1,16 +1,15 @@
-export async function budgetApi<T>(
-  url: string,
-  init?: RequestInit,
-): Promise<T> {
-  const response = await fetch(url, {
-    cache: "no-store",
-    ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
-  });
-  const result = await response.json();
-  if (!response.ok || !result.success)
-    throw new Error(result.error?.message || "Unable to load budget requests");
-  return result.data as T;
+import { clearPrivateCache, readPrivateCache } from "@/lib/client/private-cache";
+export async function budgetApi<T>(url: string, init?: RequestInit, options?: { fresh?: boolean }): Promise<T> {
+ const read = !init?.method || init.method.toUpperCase() === "GET";
+ const load = async () => {
+   const response = await fetch(url, { ...init, signal: read ? AbortSignal.timeout(20000) : init?.signal, cache: "no-store", headers: { "Content-Type": "application/json", ...init?.headers } });
+   const result = await response.json().catch(() => null);
+   if (!response.ok || !result?.success) throw new Error(result?.error?.message || (response.status === 401 ? "Your session has expired. Please sign in again." : "Unable to load this page. Please try again."));
+   return result.data as T;
+ };
+ const data = read ? await readPrivateCache(url,load,options?.fresh) : await load();
+ if(init?.signal?.aborted) throw new DOMException("Request cancelled", "AbortError");
+ if(!read && !url.endsWith("/recents")) { clearPrivateCache(); if(typeof window !== "undefined") window.dispatchEvent(new Event("budget-activity")); }
+ return data;
 }
-export const budgetEndpoint = (organizationId: string) =>
-  `/api/organizations/${organizationId}/budget-requests`;
+export const budgetEndpoint = (organizationId: string) => `/api/organizations/${organizationId}/budget-requests`;

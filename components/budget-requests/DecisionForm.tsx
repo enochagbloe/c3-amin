@@ -56,7 +56,7 @@ export default function DecisionForm({
     }
   }
   return (
-    <Card>
+    <Card id="budget-decision" className="scroll-mt-6">
       <CardHeader>
         <CardTitle>
           {request.status === "PENDING_MAIN"

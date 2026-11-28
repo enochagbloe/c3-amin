@@ -1,5 +1,6 @@
 "use client";
 
+import UserAvatar from "@/components/shared/UserAvatar";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
@@ -73,13 +74,14 @@ export default function RequestDetail({
               <h1 className="break-words text-3xl font-bold">
                 {request.title}
               </h1>
-              <p className="mt-2 text-muted-foreground">
+              <p className="mt-2 flex items-center gap-2 text-muted-foreground"><UserAvatar userId={request.requester.id} name={request.requester.name} />
                 Requested by {request.requester.name} ·{" "}
                 {new Date(request.createdAt).toLocaleDateString()}
               </p>
             </div>
             <RequestStatus status={request.status} />
           </div>
+          {currentApprover === userId && (request.status === "PENDING_MAIN" || request.requesterId !== userId) && <div role="status" className="bg-primary/10 p-4"><p className="font-semibold">Your approval is needed</p><p className="mt-1 text-sm text-muted-foreground">{request.status === "PENDING_MAIN" ? "You are the assigned reviewer. Review this budget below and send your decision to the final approver." : "This budget has passed review and is waiting for your final go-ahead."}</p><a href="#budget-decision" className="mt-2 inline-block text-sm font-semibold underline">Go to approval controls</a></div>}
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">
               <Card>
@@ -128,13 +130,13 @@ export default function RequestDetail({
               <CardContent className="space-y-4 text-sm">
                 <div>
                   <p className="font-medium">1. Budget reviewer</p>
-                  <p className="text-muted-foreground">
+                  <p className="mt-2 flex items-center gap-2 text-muted-foreground"><UserAvatar userId={request.mainApprover.id} name={request.mainApprover.name} />
                     {request.mainApprover.name}
                   </p>
                 </div>
                 <div>
                   <p className="font-medium">2. Pastor · final go-ahead</p>
-                  <p className="text-muted-foreground">
+                  <p className="mt-2 flex items-center gap-2 text-muted-foreground">{request.secondApprover && <UserAvatar userId={request.secondApprover.id} name={request.secondApprover.name} />}
                     {request.secondApprover?.name ?? "Awaiting owner assignment"}
                   </p>
                 </div>

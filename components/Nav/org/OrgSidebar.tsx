@@ -8,6 +8,7 @@ import { useOrganizationAccess } from "@/components/organizations/OrganizationAc
 import { budgetApi } from "@/lib/budget-requests/client";
 import { useSidebarSize } from "../useSidebarSize";
 import { cn } from "@/lib/utils";
+import ApprovalAttention from "@/components/budget-requests/ApprovalAttention";
 import OrganizationAccountMenu from "./OrganizationAccountMenu";
 type Recent = { path: string; title: string; isRequest: boolean };
 function SidebarLink({ href, title, icon: Icon, collapsed, mobile, active }: { href: string; title: string; icon: LucideIcon; collapsed: boolean; mobile: boolean; active?: boolean }) {
@@ -39,7 +40,7 @@ export default function OrgSidebar({ isMobile = false, orgName = "Organization" 
       {!collapsed && <section aria-label="Upcoming events"><h2 className="mb-2 px-2 text-xs font-medium text-muted-foreground">Upcoming events</h2><div className="flex items-center gap-2 px-2 text-sm text-muted-foreground"><CalendarDays className="h-4 w-4" /><span>Events</span><span className="ml-auto text-xs">Coming soon</span></div></section>}
       <section aria-label="Workspace">{!collapsed && <h2 className="mb-2 px-2 text-xs font-medium text-muted-foreground">Workspace</h2>}{workspace.filter(item => matches(item.title)).map(item => <SidebarLink key={item.route} href={base + item.route} title={item.title} icon={item.icon} collapsed={collapsed} mobile={isMobile} active={pathname === base + item.route} />)}</section>
       {!collapsed && <section aria-label="Recents"><h2 className="mb-2 flex items-center gap-2 px-2 text-xs font-medium text-muted-foreground"><Clock3 className="h-3 w-3" />Recents</h2>{recents.filter(item => matches(item.title)).slice(0, 12).map(item => <SidebarLink key={item.path} href={item.path} title={item.title} icon={FileText} collapsed={false} mobile={isMobile} active={pathname === item.path} />)}{!recents.length && <p className="px-2 text-xs text-muted-foreground">{error || "Pages you open will appear here."}</p>}{query && !recents.some(item => matches(item.title)) && <p className="px-2 text-xs text-muted-foreground">No matching recent pages.</p>}</section>}
-      {access.canReviewBudgets && <section aria-label="Private">{!collapsed && <h2 className="mb-2 flex items-center gap-2 px-2 text-xs font-medium text-muted-foreground"><LockKeyhole className="h-3 w-3" />Private</h2>}{privateLinks.filter(item => matches(item.title)).map(item => <SidebarLink key={item.route} href={base + item.route} title={item.title} icon={item.icon} collapsed={collapsed} mobile={isMobile} />)}</section>}
+      {access.canReviewBudgets && <section aria-label="Private"><ApprovalAttention compact collapsed={collapsed} />{!collapsed && <h2 className="mb-2 flex items-center gap-2 px-2 text-xs font-medium text-muted-foreground"><LockKeyhole className="h-3 w-3" />Private</h2>}{privateLinks.filter(item => matches(item.title)).map(item => <SidebarLink key={item.route} href={base + item.route} title={item.title} icon={item.icon} collapsed={collapsed} mobile={isMobile} />)}</section>}
     </nav>
     <div className="shrink-0 border-t p-2"><OrganizationAccountMenu compact={collapsed} accountName={access.name} /></div>
   </>;

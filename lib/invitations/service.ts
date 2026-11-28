@@ -26,6 +26,7 @@ const safeInvitation = {
   emailError: true,
   lastSentAt: true,
   acceptedAt: true,
+  acceptedById: true,
   createdAt: true,
 };
 const hash = (token: string) =>
@@ -282,7 +283,7 @@ export async function acceptInvitation(token: string) {
         update: {},
       });
       const owners = await organizationOwners(tx, invitation.organizationId);
-      await notifyOrganization(tx, { organizationId: invitation.organizationId, actorId: userId, recipients: owners, ownerOnly: true, title: "Member joined the organization", message: `${user.email} accepted their invitation.`, href: `/org/${invitation.organizationId}/settings?tab=team` });
+      await notifyOrganization(tx, { organizationId: invitation.organizationId, actorId: userId, recipients: owners, ownerOnly: true, title: "Member joined the organization", message: `${user.email} accepted their invitation.`, href: `/org/${invitation.organizationId}/people/${userId}` });
       if (!owners.includes(userId)) await notifyOrganization(tx, { organizationId: invitation.organizationId, actorId: userId, recipients: [userId], title: "You joined the organization", message: "Your invitation was accepted. You can now request budgets.", href: `/org/${invitation.organizationId}/dashboard` });
       return { organizationId: invitation.organizationId };
     },

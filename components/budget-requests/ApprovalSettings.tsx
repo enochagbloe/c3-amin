@@ -1,5 +1,6 @@
 "use client";
 
+import UserAvatar from "@/components/shared/UserAvatar";
 import { useCallback, useEffect, useState } from "react";
 import {
   Card,
@@ -119,7 +120,7 @@ export default function ApprovalSettings({
                             value={member.id}
                             disabled={member.id === other}
                           >
-                            {member.name} · {member.email}
+                            <span className="flex items-center gap-2"><UserAvatar linked={false} userId={member.id} name={member.name} className="size-6 text-[10px]" />{member.name} · {member.email}</span>
                           </SelectItem>
                         ))}
                       </SelectContent>
