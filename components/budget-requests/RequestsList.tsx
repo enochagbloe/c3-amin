@@ -1,4 +1,5 @@
 "use client";
+import ExternalBudgetShortcut from "@/components/external-budgets/ExternalBudgetShortcut";
 
 import UserAvatar from "@/components/shared/UserAvatar";
 import Link from "next/link";
@@ -46,7 +47,7 @@ export default function RequestsList({
     return () => controller.abort();
   }, [organizationId, scope, page, refresh]);
   return (
-    <main className="space-y-6 p-3 sm:p-6"><ApprovalAttention />
+    <main className="space-y-6 p-3 sm:p-6"><ApprovalAttention /><ExternalBudgetShortcut/>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold">Budget requests</h1>

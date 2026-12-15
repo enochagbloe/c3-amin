@@ -19,7 +19,7 @@ export async function organizationAccess(organizationId: string) {
     }),
     prisma.user.findUnique({
       where: { id: userId },
-      select: { status: true, name: true },
+      select: { status: true, name: true, email: true },
     }),
   ]);
   if (!membership || user?.status !== "active")
@@ -37,16 +37,18 @@ export async function organizationAccess(organizationId: string) {
         },
         select: { id: true },
       });
+  const externalAssignment = assigned || priorAssignment ? null : await prisma.externalBudgetApplication.findFirst({where:{organizationId,OR:[{reviewerId:userId},{finalApproverId:userId}]},select:{id:true}});
   return {
     organizationId,
     userId,
     role: membership.role,
     name: user.name,
+    email: user.email,
     organizationName: membership.organization.name,
     isOwner,
     canFinance: isOwner || membership.role === "ADMIN",
     canManageTeam: isOwner,
-    canReviewBudgets: isOwner || assigned || Boolean(priorAssignment),
+    canReviewBudgets: isOwner || assigned || Boolean(priorAssignment) || Boolean(externalAssignment),
   };
 }
 export type OrganizationAccess = Awaited<ReturnType<typeof organizationAccess>>;

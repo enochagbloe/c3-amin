@@ -1,3 +1,4 @@
+import { rerouteExternalBudgets } from "@/lib/external-budgets/service";
 import { notifyBudget, notifyOrganization, organizationOwners } from "./notifications";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/lib/generated/prisma";
@@ -83,6 +84,7 @@ export async function updateApprovalSettings(
           "This pastor has already given the first approval on a pending request. Choose a different final approver",
         );
       }
+      await rerouteExternalBudgets(tx,context,reviewerId,pastorId);
       await tx.organization.update({
         where: { id: context.organizationId },
         data: { budgetReviewerId: reviewerId, budgetPastorId: pastorId },

@@ -2,7 +2,7 @@ import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { ForbiddenError, NotFoundError } from "@/lib/http.error";
 import { visibility, type RequestContext } from "@/lib/budget-requests/access";
-const labels: Record<string, string> = { dashboard: "Home", expenses: "Expenses", income: "Income", analytics: "Analytics", settings: "Settings", "budget-requests": "Budget requests", "budget-requests/new": "New budget request", propmt: "Chat" };
+const labels: Record<string, string> = { "external-budgets": "External budgets", dashboard: "Home", expenses: "Expenses", income: "Income", analytics: "Analytics", settings: "Settings", "budget-requests": "Budget requests", "budget-requests/new": "New budget request", propmt: "Chat" };
 function allowed(context: RequestContext, suffix: string) { return !["expenses", "income", "analytics", "propmt"].includes(suffix) || context.canFinance; }
 export async function workspaceRecents(context: RequestContext, input?: unknown) {
   const prefix = `/org/${context.organizationId}/`;

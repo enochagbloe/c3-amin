@@ -4,6 +4,8 @@ export type CashStatus = "NOT_RELEASED" | "WITH_REVIEWER" | "AWAITING_RECEIPT" |
 export const cashLabels: Record<CashStatus, string> = { NOT_RELEASED: "Awaiting cash collection", WITH_REVIEWER: "Cash with reviewer", AWAITING_RECEIPT: "Awaiting requester confirmation", RECEIVED: "Received · expense recorded" };
 export type Person = { id: string; name: string };
 export type BudgetRequest = {
+  href?: string;
+  external?: boolean;
   id: string;
   title: string;
   description: string;

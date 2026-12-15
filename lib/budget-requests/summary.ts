@@ -1,5 +1,6 @@
+import { externalBudgetSummary } from "@/lib/external-budgets/summary";
 import prisma from "@/lib/prisma";
-import type { Prisma } from "@/lib/generated/prisma";
+import { Prisma } from "@/lib/generated/prisma";
 import { visibility, type RequestContext } from "./access";
 export async function budgetSummary(context: RequestContext) {
   const visible = visibility(context);
@@ -15,5 +16,8 @@ export async function budgetSummary(context: RequestContext) {
     prisma.budgetRequest.findMany({ where: { AND: [visible, { OR: [approvals, cash, receipts] }] }, select, orderBy: { updatedAt: "asc" }, take: 10 }),
     prisma.budgetRequest.findMany({ where: { AND: [visible, { status: { in: ["APPROVED", "REJECTED"] } }] }, select, orderBy: { updatedAt: "desc" }, take: 5 }),
   ]);
-  return { approvalCount, cashCount, receiptCount, pending: pending.map(group => ({ currency: group.currency, amount: String(group._sum?.amount ?? 0) })), tasks, recent };
+  const external=await externalBudgetSummary(context);
+  const totals=new Map(pending.map(group=>[group.currency,group._sum?.amount??new Prisma.Decimal(0)]));
+  for(const group of external.pending)totals.set(group.currency,(totals.get(group.currency)??new Prisma.Decimal(0)).add(group._sum?.amount??0));
+  return { externalApprovalCount:external.count, approvalCount:approvalCount+external.count, cashCount, receiptCount, pending:[...totals].map(([currency,amount])=>({currency,amount:String(amount)})), tasks:[...tasks,...external.tasks].sort((a,b)=>a.updatedAt.getTime()-b.updatedAt.getTime()).slice(0,10), recent:[...recent,...external.recent].sort((a,b)=>b.updatedAt.getTime()-a.updatedAt.getTime()).slice(0,5) };
 }

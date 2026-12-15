@@ -1,14 +1,15 @@
 import prisma from "@/lib/prisma";
 import type { Prisma } from "@/lib/generated/prisma";
+import { externalVisibility } from "@/lib/external-budgets/access";
 import { visibility, type RequestContext } from "./access";
 import { z } from "zod";
-type Notice = { organizationId: string; requestId?: string; actorId: string | null; recipients: (string | null)[]; title: string; message: string; href?: string; ownerOnly?: boolean };
+type Notice = { externalApplicationId?: string; organizationId: string; requestId?: string; actorId: string | null; actorName?: string; recipients: (string | null)[]; title: string; message: string; href?: string; ownerOnly?: boolean };
 export async function organizationOwners(tx: Prisma.TransactionClient, organizationId: string) { return (await tx.organizationMember.findMany({ where: { organizationId, role: "OWNER" }, select: { userId: true } })).map(member => member.userId); }
 export async function notifyOrganization(tx: Prisma.TransactionClient, input: Notice) {
   const recipients = [...new Set(input.recipients.filter((id): id is string => Boolean(id)))];
   if (!recipients.length) return;
   const actor = input.actorId ? await tx.user.findUnique({ where: { id: input.actorId }, select: { name: true } }) : null;
-  await tx.budgetNotification.createMany({ data: recipients.map(recipientId => ({ organizationId: input.organizationId, ownerOnly: input.ownerOnly ?? false, requestId: input.requestId ?? null, recipientId, actorId: actor ? input.actorId : null, actorName: actor?.name ?? "System", title: input.title, message: input.message, href: input.href ?? (input.requestId ? `/org/${input.organizationId}/budget-requests/${input.requestId}` : `/org/${input.organizationId}/dashboard`) })) });
+  await tx.budgetNotification.createMany({ data: recipients.map(recipientId => ({ organizationId: input.organizationId, externalApplicationId: input.externalApplicationId ?? null, ownerOnly: input.ownerOnly ?? false, requestId: input.requestId ?? null, recipientId, actorId: actor ? input.actorId : null, actorName: actor?.name ?? input.actorName ?? "System", title: input.title, message: input.message, href: input.href ?? (input.requestId ? `/org/${input.organizationId}/budget-requests/${input.requestId}` : `/org/${input.organizationId}/dashboard`) })) });
 }
 export const notifyBudget = notifyOrganization;
 // For existing server actions, notification failure must not falsely report that a saved operation failed.
@@ -22,7 +23,7 @@ export async function recordOwnerActivity(input: Omit<Notice, "recipients"> & { 
   catch { console.error("Organization activity notification could not be recorded"); }
 }
 function notificationWhere(context: RequestContext): Prisma.BudgetNotificationWhereInput {
-  return { organizationId: context.organizationId, recipientId: context.userId, AND: [{ OR: [{ requestId: null }, { request: visibility(context) }] }, ...(context.isOwner ? [] : [{ ownerOnly: false }])] };
+  return { organizationId: context.organizationId, recipientId: context.userId, AND: [{ OR: [{ externalApplicationId: null }, { externalApplication: externalVisibility(context) }] }, { OR: [{ requestId: null }, { request: visibility(context) }] }, ...(context.isOwner ? [] : [{ ownerOnly: false }])] };
 }
 export async function listNotifications(context: RequestContext, input?: unknown) {
   const { unreadOnly, cursor } = z.object({ unreadOnly: z.boolean().default(false), cursor: z.string().uuid().optional() }).parse(input ?? {});

@@ -114,3 +114,14 @@ Sign-in now links to `/forgot-password`. Reset requests have the same public res
 Reset links use `/reset-password#token=...` so the raw token is not sent in server access-log URLs. The recovery page suppresses referrers and indexing. Passwords must meet the existing composition rules, be at least 8 characters and fit bcrypt’s 72-byte limit. Delivery uses the server’s existing `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `AUTH_URL`; Resend’s test sender still only delivers to the account’s allowed test address. A verified sender domain is needed to recover arbitrary members by email.
 
 Validation: `scripts/password-reset-smoke.cjs` uses the explicit local fake Resend adapter and checks email content, generic responses, expiry, rotation, rate limits, inactive users, single-use consumption, concurrency and session revocation. Its optional remote URL mode seeds disposable tokens and sends no real email. `scripts/organization-activity-smoke.cjs` checks actors, recipients, invitations, owner-only data, Recents visibility and organization/member-isolated update progress. Use an isolated database with the matching local server; all scripts clean up their own fixtures.
+
+
+### External budget portals
+
+The assigned first reviewer can open **Private → External budgets** and create a shareable link. If no reviewer has been assigned, the owner is the default first reviewer; a separate final approver must be configured. Each link expires exactly seven days after creation and can be closed early. The owner can close links but cannot create one while someone else is the first reviewer.
+
+Public applicants provide their name, email, department, expected date and up to 20 budget items with amounts and reasons. They do not become users or organization members. Applicant identity and email are unverified. Only the owner and assigned approvers can read submissions. Both approval stages, targeted notifications, approval counts and owner-managed reassignment apply. A final approver cannot decide a request using their own email. External approval is separate from member cash-receipt tracking and never creates an expense by itself.
+
+Link secrets are shown once and only hashes are stored. Server-side controls include fixed expiry, revocation, automatic closure after a reviewer change, strict validation, same-origin submission checks, retry idempotency, three submissions per email per link per hour, a 200-submission link cap, and at most five active links for the current reviewer. No applicant emails are sent by this flow.
+
+Run isolated external-flow checks with `node --env-file=.env.budget-test scripts/external-budgets-smoke.cjs http://localhost:3000` against a matching local server. The script creates and removes its own disposable fixtures and sends no email.
