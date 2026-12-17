@@ -6,7 +6,13 @@ import {
   SubmitHandler,
   useForm,
 } from "react-hook-form";
-import { FormControl, FormField, FormItem, FormLabel } from "../ui/form";
+import {
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "../ui/form";
 import { Input } from "../ui/input";
 import Link from "next/link";
 import { Button } from "../ui/button";
@@ -36,6 +42,7 @@ const AuthForms = <T extends FieldValues>({
     defaultValues,
   });
   const router = useRouter();
+  const [submitError, setSubmitError] = useState("");
   const [destination, setDestination] = useState("/");
   useEffect(() => {
     const next = new URLSearchParams(window.location.search).get("next");
@@ -44,22 +51,27 @@ const AuthForms = <T extends FieldValues>({
   }, []);
 
   const handleSubmit: SubmitHandler<T> = async (data) => {
-    const results = (await onSubmit(data)) as ActionResponse;
-    if (results?.success) {
-      // Handle successful submission
-      toast.success(
-        formType === "SIGN_IN"
-          ? "Successfully signed in!"
-          : "Successfully signed up!",
-      );
-      router.push(
-        formType === "SIGN_UP"
-          ? `/sign-in?next=${encodeURIComponent(destination)}`
-          : destination,
-      );
-    } else {
-      // Handle errors
-      toast.error(results?.error?.message || "An error occurred");
+    setSubmitError("");
+    try {
+      const results = (await onSubmit(data)) as ActionResponse;
+      if (results?.success) {
+        // Handle successful submission
+        if (formType === "SIGN_UP")
+          toast.success("Account created. Sign in to continue.");
+        router.push(
+          formType === "SIGN_UP"
+            ? `/sign-in?next=${encodeURIComponent(destination)}`
+            : destination,
+        );
+      } else {
+        // Handle errors
+        setSubmitError(
+          results?.error?.message ||
+            "Unable to sign in right now. Please try again.",
+        );
+      }
+    } catch {
+      setSubmitError("Unable to sign in right now. Please try again shortly.");
     }
   };
 
@@ -68,6 +80,9 @@ const AuthForms = <T extends FieldValues>({
     <FormProvider {...form}>
       <form
         onSubmit={form.handleSubmit(handleSubmit)}
+        onChange={() => {
+          if (submitError) setSubmitError("");
+        }}
         className="mt-10 space-y-6"
       >
         {Object.keys(defaultValues).map((field) => (
@@ -90,19 +105,31 @@ const AuthForms = <T extends FieldValues>({
                     className="paragraph-regular background-light900_dark300 light-border-2 text-dark300_light700 no-focus min-h-12 rounded-1.5 border"
                   />
                 </FormControl>
+                <FormMessage />
               </FormItem>
             )}
           />
         ))}
 
-        {formType === "SIGN_IN" && <div className="text-right"><Link href="/forgot-password" className="text-sm underline">Forgot password?</Link></div>}
+        {formType === "SIGN_IN" && (
+          <div className="text-right">
+            <Link href="/forgot-password" className="text-sm underline">
+              Forgot password?
+            </Link>
+          </div>
+        )}
+        {submitError && (
+          <p role="alert" className="text-sm text-destructive">
+            {submitError}
+          </p>
+        )}
         <Button
           disabled={form.formState.isSubmitting}
           className="primary-gradient paragraph-medium min-h-12 w-full rounded-2 px-4 py-3 font-inter !text-light-900"
         >
           {form.formState.isSubmitting
             ? buttonText === "Sign In"
-              ? "Signin In..."
+              ? "Signing in…"
               : "Signing Up..."
             : buttonText}
         </Button>

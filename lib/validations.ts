@@ -3,12 +3,13 @@ import { z } from "zod";
 export const SignInSchema = z.object({
   email: z
     .string()
+    .trim()
     .min(1, { message: "Email is required" })
     .email({ message: "Invalid email address" }),
 
   password: z
     .string()
-    .min(6, { message: "Password must be 6" })
+    .min(1, { message: "Password is required" })
     .max(100, { message: "Password cannot exceed 100 characters" }),
 });
 
