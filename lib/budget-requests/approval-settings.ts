@@ -1,71 +1,137 @@
-import { rerouteExternalBudgets } from "@/lib/external-budgets/service";
-import { notifyBudget, notifyOrganization, organizationOwners } from "./notifications";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/lib/generated/prisma";
 import { ForbiddenError, RequestError } from "@/lib/http.error";
 import type { RequestContext } from "./access";
 import { approvalSettingsSchema } from "./validation";
-
+import { rerouteExternalBudgets } from "@/lib/external-budgets/service";
+import {
+  notifyBudget,
+  notifyOrganization,
+  organizationOwners,
+} from "./notifications";
 export async function requestOptions(context: RequestContext) {
-  const organization = await prisma.organization.findUniqueOrThrow({
+  const org = await prisma.organization.findUniqueOrThrow({
     where: { id: context.organizationId },
-    select: {
-      budgetReviewerId: true,
-      budgetPastorId: true,
-      members: { where: { role: "OWNER" }, select: { userId: true } },
+    include: {
+      members: {
+        where: { role: "OWNER" },
+        orderBy: { joinedAt: "asc" },
+        take: 1,
+      },
     },
   });
-  const reviewerId =
-    organization.budgetReviewerId ?? organization.members[0]?.userId;
-  const pastorId = organization.budgetPastorId;
-  const assigned = await prisma.user.findMany({
+  const reviewerId = org.budgetReviewerId ?? org.members[0]?.userId;
+  const people = await prisma.user.findMany({
     where: {
       id: {
-        in: [reviewerId, pastorId].filter((id): id is string => Boolean(id)),
+        in: [reviewerId, org.budgetPastorId, org.budgetCashOfficerId].filter(
+          (id): id is string => Boolean(id),
+        ),
       },
     },
     select: { id: true, name: true },
   });
-  const route = {
-    reviewer: assigned.find((user) => user.id === reviewerId) ?? null,
-    pastor: assigned.find((user) => user.id === pastorId) ?? null,
+  const memberships = context.isOwner
+    ? await prisma.organizationMember.findMany({
+        where: { organizationId: context.organizationId },
+        select: { userId: true },
+      })
+    : [];
+  const pendingTwoStage = context.isOwner
+    ? (await prisma.budgetRequest.count({
+        where: {
+          organizationId: context.organizationId,
+          approvalStages: 2,
+          status: { in: ["PENDING_MAIN", "PENDING_SECOND"] },
+        },
+      })) +
+      (await prisma.externalBudgetApplication.count({
+        where: {
+          organizationId: context.organizationId,
+          approvalStages: 2,
+          status: { in: ["PENDING_MAIN", "PENDING_SECOND"] },
+        },
+      }))
+    : 0;
+  return {
+    pendingTwoStage,
+    userId: context.userId,
+    isOwner: context.isOwner,
+    approvalStages: org.approvalStages,
+    reviewer: people.find((p) => p.id === reviewerId) ?? null,
+    pastor: people.find((p) => p.id === org.budgetPastorId) ?? null,
+    cashOfficer: people.find((p) => p.id === org.budgetCashOfficerId) ?? null,
+    members: context.isOwner
+      ? await prisma.user.findMany({
+          where: {
+            id: { in: memberships.map((m) => m.userId) },
+            status: "active",
+          },
+          select: { id: true, name: true, email: true },
+          orderBy: { name: "asc" },
+        })
+      : [],
   };
-  if (!context.isOwner)
-    return { userId: context.userId, isOwner: false, ...route, members: [] };
-  const memberships = await prisma.organizationMember.findMany({
-    where: { organizationId: context.organizationId },
-  });
-  const users = await prisma.user.findMany({
-    where: {
-      id: { in: memberships.map((member) => member.userId) },
-      status: "active",
-    },
-    select: { id: true, name: true, email: true },
-    orderBy: { name: "asc" },
-  });
-  return { userId: context.userId, isOwner: true, ...route, members: users };
 }
-
 export async function updateApprovalSettings(
   context: RequestContext,
   input: unknown,
 ) {
   if (!context.isOwner)
     throw new ForbiddenError(
-      "Only the organization owner can assign budget approvers",
+      "Only the owner can configure approval and cash assignments",
     );
-  const { reviewerId, pastorId } = approvalSettingsSchema.parse(input);
+  const data = approvalSettingsSchema.parse(input);
   await prisma.$transaction(
     async (tx) => {
-      const ids = [reviewerId, pastorId];
-      const members = await tx.organizationMember.count({
-        where: { organizationId: context.organizationId, userId: { in: ids } },
+      const org = await tx.organization.findUniqueOrThrow({
+        where: { id: context.organizationId },
       });
-      const active = await tx.user.count({
-        where: { id: { in: ids }, status: "active" },
-      });
-      if (members !== 2 || active !== 2)
-        throw new RequestError(400, "Choose two active organization members");
+      const stages =
+        data.twoStageApproval === undefined
+          ? org.approvalStages
+          : data.twoStageApproval
+            ? 2
+            : 1;
+      const pastorId =
+        data.pastorId === undefined ? org.budgetPastorId : data.pastorId;
+      const cashOfficerId =
+        data.cashOfficerId === undefined
+          ? org.budgetCashOfficerId
+          : data.cashOfficerId;
+      if (stages === 2 && (!pastorId || pastorId === data.reviewerId))
+        throw new RequestError(
+          400,
+          "Choose a different second approver for two-stage approval",
+        );
+      if (
+        cashOfficerId &&
+        (cashOfficerId === data.reviewerId ||
+          (stages === 2 && cashOfficerId === pastorId))
+      )
+        throw new RequestError(
+          400,
+          "The cash officer must be different from the budget approvers",
+        );
+      const ids = [
+        ...new Set(
+          [data.reviewerId, pastorId, cashOfficerId].filter(
+            (id): id is string => Boolean(id),
+          ),
+        ),
+      ];
+      if (
+        (await tx.organizationMember.count({
+          where: {
+            organizationId: context.organizationId,
+            userId: { in: ids },
+          },
+        })) !== ids.length ||
+        (await tx.user.count({
+          where: { id: { in: ids }, status: "active" },
+        })) !== ids.length
+      )
+        throw new RequestError(400, "Select active organization members");
       const pending = await tx.budgetRequest.findMany({
         where: {
           organizationId: context.organizationId,
@@ -74,63 +140,141 @@ export async function updateApprovalSettings(
       });
       if (
         pending.some(
-          (request) =>
-            request.status === "PENDING_SECOND" &&
-            request.mainApproverId === pastorId,
+          (r) => r.approvalStages === 2 && !pastorId && !r.secondApproverId,
         )
-      ) {
+      )
         throw new RequestError(
           400,
-          "This pastor has already given the first approval on a pending request. Choose a different final approver",
+          "Pending two-stage requests still need a second approver",
         );
-      }
-      await rerouteExternalBudgets(tx,context,reviewerId,pastorId);
+      if (
+        pending.some(
+          (r) =>
+            r.status === "PENDING_MAIN" &&
+            r.approvalStages === 2 &&
+            (pastorId ?? r.secondApproverId) === data.reviewerId,
+        )
+      )
+        throw new RequestError(
+          400,
+          "Choose a different second approver for existing two-stage requests",
+        );
+      if (
+        pending.some(
+          (r) =>
+            r.approvalStages === 2 &&
+            cashOfficerId &&
+            (pastorId ?? r.secondApproverId) === cashOfficerId,
+        )
+      )
+        throw new RequestError(
+          400,
+          "The cash officer cannot be the remaining approver on a pending request",
+        );
+      if (
+        pending.some(
+          (r) => r.status === "PENDING_SECOND" && r.mainApproverId === pastorId,
+        )
+      )
+        throw new RequestError(
+          400,
+          "A pending request needs a final approver who did not give its first approval",
+        );
+      if (
+        cashOfficerId &&
+        (await tx.externalBudgetApplication.findFirst({
+          where: {
+            organizationId: context.organizationId,
+            approvalStages: 2,
+            status: { in: ["PENDING_MAIN", "PENDING_SECOND"] },
+            finalApproverId: pastorId ?? cashOfficerId,
+          },
+          select: { id: true },
+        })) &&
+        !pastorId
+      )
+        throw new RequestError(
+          400,
+          "Select a separate final approver for pending external requests before assigning this cash officer",
+        );
+      await rerouteExternalBudgets(tx, context, data.reviewerId, pastorId);
       await tx.organization.update({
         where: { id: context.organizationId },
-        data: { budgetReviewerId: reviewerId, budgetPastorId: pastorId },
-      });
-      // Reroute only unfinished stages; recorded approvals and completed requests stay intact.
-      await tx.budgetRequest.updateMany({
-        where: {
-          organizationId: context.organizationId,
-          status: "PENDING_MAIN",
+        data: {
+          approvalStages: stages,
+          budgetReviewerId: data.reviewerId,
+          budgetPastorId: pastorId,
+          budgetCashOfficerId: cashOfficerId,
         },
-        data: { mainApproverId: reviewerId, secondApproverId: pastorId },
       });
-      await tx.budgetRequest.updateMany({
-        where: {
-          organizationId: context.organizationId,
-          status: "PENDING_SECOND",
-        },
-        data: { secondApproverId: pastorId },
-      });
-      const people = await tx.user.findMany({
-        where: { id: { in: ids } },
-        select: { id: true, name: true },
-      });
-      const changed = pending.filter(
-        (request) =>
-          request.secondApproverId !== pastorId ||
-          (request.status === "PENDING_MAIN" &&
-            request.mainApproverId !== reviewerId),
-      );
-      if (changed.length)
-        await tx.budgetRequestEvent.createMany({
-          data: changed.map((request) => ({
+      for (const request of pending) {
+        const main =
+          request.status === "PENDING_MAIN"
+            ? data.reviewerId
+            : request.mainApproverId;
+        const second =
+          request.approvalStages === 2
+            ? (pastorId ?? request.secondApproverId)
+            : null;
+        if (
+          main === request.mainApproverId &&
+          second === request.secondApproverId
+        )
+          continue;
+        await tx.budgetRequest.update({
+          where: { id: request.id },
+          data: { mainApproverId: main, secondApproverId: second },
+        });
+        await tx.budgetRequestEvent.create({
+          data: {
             requestId: request.id,
             actorId: context.userId,
-            action: "REASSIGNED" as const,
-            stage:
-              request.status === "PENDING_MAIN"
-                ? ("MAIN" as const)
-                : ("SECOND" as const),
-            comment: `Reviewer: ${people.find((person) => person.id === (request.status === "PENDING_MAIN" ? reviewerId : request.mainApproverId))?.name ?? "Previous reviewer (unchanged)"}. Final pastor: ${people.find((person) => person.id === pastorId)?.name}.`,
-          })),
+            stage: request.status === "PENDING_MAIN" ? "MAIN" : "SECOND",
+            action: "REASSIGNED",
+            comment:
+              "Owner updated the approval assignments; the request's required number of approval stages is unchanged.",
+          },
         });
-      await notifyOrganization(tx, { organizationId: context.organizationId, actorId: context.userId, recipients: [...await organizationOwners(tx, context.organizationId), reviewerId, pastorId], title: "Approval assignments changed", message: `Reviewer: ${people.find(person => person.id === reviewerId)?.name}. Final approver: ${people.find(person => person.id === pastorId)?.name}.`, href: `/org/${context.organizationId}/settings?tab=organization` });
-      for (const request of changed) await notifyBudget(tx, { organizationId: context.organizationId, requestId: request.id, actorId: context.userId, recipients: [request.requesterId, request.status === "PENDING_MAIN" ? reviewerId : pastorId], title: "Budget approval route updated", message: request.title });
+        await notifyBudget(tx, {
+          organizationId: context.organizationId,
+          requestId: request.id,
+          actorId: context.userId,
+          recipients: [
+            request.requesterId,
+            request.status === "PENDING_MAIN" ? main : second,
+          ],
+          title: "Budget approval route updated",
+          message: request.title,
+        });
+      }
+      await notifyOrganization(tx, {
+        organizationId: context.organizationId,
+        actorId: context.userId,
+        recipients: [
+          ...(await organizationOwners(tx, context.organizationId)),
+          data.reviewerId,
+          ...(stages === 2 ? [pastorId] : []),
+        ],
+        title: "Approval assignments changed",
+        message: `New requests require ${stages} approval stage${stages === 2 ? "s" : ""}.`,
+        href: `/org/${context.organizationId}/settings?tab=organization`,
+      });
+      if (cashOfficerId && cashOfficerId !== org.budgetCashOfficerId)
+        await notifyOrganization(tx, {
+          organizationId: context.organizationId,
+          actorId: context.userId,
+          recipients: [cashOfficerId],
+          cashOnly: true,
+          title: "You are the assigned cash officer",
+          message: "Approved budgets are ready in your private cash workspace.",
+          href: `/org/${context.organizationId}/cash-flow`,
+        });
     },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 30000 },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      maxWait: 10000,
+      timeout: 30000,
+    },
   );
   return requestOptions(context);
 }

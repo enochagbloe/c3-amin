@@ -1,6 +1,7 @@
 "use client";
 
 import UserAvatar from "@/components/shared/UserAvatar";
+import { useOrganizationAccess } from "@/components/organizations/OrganizationAccessProvider";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
@@ -22,6 +23,7 @@ export default function RequestDetail({
   requestId: string;
   userId: string;
 }) {
+  const access = useOrganizationAccess();
   const [request, setRequest] = useState<BudgetRequest | null>(null);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -81,7 +83,7 @@ export default function RequestDetail({
             </div>
             <RequestStatus status={request.status} />
           </div>
-          {currentApprover === userId && (request.status === "PENDING_MAIN" || request.requesterId !== userId) && <div role="status" className="bg-primary/10 p-4"><p className="font-semibold">Your approval is needed</p><p className="mt-1 text-sm text-muted-foreground">{request.status === "PENDING_MAIN" ? "You are the assigned reviewer. Review this budget below and send your decision to the final approver." : "This budget has passed review and is waiting for your final go-ahead."}</p><a href="#budget-decision" className="mt-2 inline-block text-sm font-semibold underline">Go to approval controls</a></div>}
+          {currentApprover === userId && (request.status === "PENDING_MAIN" && request.approvalStages === 2 || request.requesterId !== userId) && <div role="status" className="bg-primary/10 p-4"><p className="font-semibold">Your approval is needed</p><p className="mt-1 text-sm text-muted-foreground">{request.status === "PENDING_MAIN" ? "You are the assigned reviewer. Review this budget below and send your decision to the final approver." : "This budget has passed review and is waiting for your final go-ahead."}</p><a href="#budget-decision" className="mt-2 inline-block text-sm font-semibold underline">Go to approval controls</a></div>}
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">
               <Card>
@@ -106,21 +108,21 @@ export default function RequestDetail({
                   )}
                 </CardContent>
               </Card>
-              {currentApprover === userId && (request.status === "PENDING_MAIN" || request.requesterId !== userId) && (
+              {currentApprover === userId && (request.status === "PENDING_MAIN" && request.approvalStages === 2 || request.requesterId !== userId) && (
                 <DecisionForm
                   organizationId={organizationId}
                   request={request}
                   onDecision={setRequest}
                 />
               )}
-              {currentApprover === userId && request.status === "PENDING_SECOND" && request.requesterId === userId && (
+              {currentApprover === userId && (request.status === "PENDING_SECOND" || request.approvalStages===1) && request.requesterId === userId && (
                 <p className="rounded-lg border p-4 text-sm">
                   You cannot give final approval to your own request. The organization owner
                   must assign another approver for this stage in budget approval
                   settings.
                 </p>
               )}
-              {request.status === "APPROVED" && <CashReceipt request={request} userId={userId} organizationId={organizationId} onChange={setRequest} />}
+              {request.status === "APPROVED" && (access.canManageCash || request.requesterId===userId) && <CashReceipt request={request} userId={userId} organizationId={organizationId} onChange={setRequest} />}
               <RequestHistory request={request} />
             </div>
             <Card className="h-fit">
@@ -129,17 +131,17 @@ export default function RequestDetail({
               </CardHeader>
               <CardContent className="space-y-4 text-sm">
                 <div>
-                  <p className="font-medium">1. Budget reviewer</p>
+                  <p className="font-medium">{request.approvalStages===1?"Master approver":"1. First approver"}</p>
                   <p className="mt-2 flex items-center gap-2 text-muted-foreground"><UserAvatar userId={request.mainApprover.id} name={request.mainApprover.name} />
                     {request.mainApprover.name}
                   </p>
                 </div>
-                <div>
-                  <p className="font-medium">2. Pastor · final go-ahead</p>
+                {request.approvalStages===2 && <div>
+                  <p className="font-medium">2. Final approver</p>
                   <p className="mt-2 flex items-center gap-2 text-muted-foreground">{request.secondApprover && <UserAvatar userId={request.secondApprover.id} name={request.secondApprover.name} />}
                     {request.secondApprover?.name ?? "Awaiting owner assignment"}
                   </p>
-                </div>
+                </div>}
                 <p className="border-t pt-4 text-muted-foreground">
                   Assigned by the owner. Private to the requester, owner and
                   designated approvers.

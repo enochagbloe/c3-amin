@@ -20,6 +20,7 @@ export function visibility(
             { requesterId: context.userId },
             { mainApproverId: context.userId },
             { secondApproverId: context.userId },
+            ...(context.canManageCash ? [{status:"APPROVED" as const}] : []),
           ],
         }),
   };

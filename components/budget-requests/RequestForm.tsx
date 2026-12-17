@@ -100,10 +100,10 @@ export default function RequestForm({
             <p className="font-medium">Your approval route</p>
             <p className="mt-1 text-muted-foreground">
               {options
-                ? `${options.reviewer?.name ?? "Reviewer not assigned"} → ${options.pastor?.name ?? "Final pastor not assigned"}`
+                ? options.approvalStages === 1 ? `${options.reviewer?.name ?? "Approver not assigned"} · Master approval` : `${options.reviewer?.name ?? "Reviewer not assigned"} → ${options.pastor?.name ?? "Final approver not assigned"}`
                 : "Loading…"}
             </p>
-            {options && !options.pastor && (
+            {options?.approvalStages === 2 && !options.pastor && (
               <p className="mt-2">
                 You can submit now. The owner must assign a final pastor in{" "}
                 {options.isOwner ? (

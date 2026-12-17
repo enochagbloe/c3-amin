@@ -13,7 +13,7 @@ export async function organizationAccess(organizationId: string) {
       where: { userId_organizationId: { userId, organizationId } },
       include: {
         organization: {
-          select: { name: true, budgetReviewerId: true, budgetPastorId: true },
+          select: { name: true, budgetReviewerId: true, budgetPastorId: true, budgetCashOfficerId: true },
         },
       },
     }),
@@ -46,6 +46,7 @@ export async function organizationAccess(organizationId: string) {
     email: user.email,
     organizationName: membership.organization.name,
     isOwner,
+    canManageCash: membership.organization.budgetCashOfficerId === userId,
     canFinance: isOwner || membership.role === "ADMIN",
     canManageTeam: isOwner,
     canReviewBudgets: isOwner || assigned || Boolean(priorAssignment) || Boolean(externalAssignment),

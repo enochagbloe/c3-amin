@@ -163,3 +163,15 @@ h1 { letter-spacing: -0.025em; line-height: 1.2; }
 .notification-panel[data-state="open"] { animation: notification-enter 180ms ease-out both !important; }
 .notification-panel[data-state="closed"] { animation: notification-leave 140ms ease-in both !important; }
 @media (prefers-reduced-motion: reduce) { .notification-panel[data-state] { animation: none !important; } }
+
+@media print {
+ body:has(.payout-ticket) { background:white !important; color:black !important; }
+ body:has(.payout-ticket) aside, body:has(.payout-ticket) nav, body:has(.payout-ticket) header:not(.payout-ticket header), body:has(.payout-ticket) .cash-print-hide, body:has(.payout-ticket) [data-sonner-toaster] { display:none !important; }
+ body:has(.payout-ticket) main, body:has(.payout-ticket) .app-content, body:has(.payout-ticket) main > div { height:auto !important; overflow:visible !important; position:static !important; }
+ body:has(.payout-ticket) .app-content { padding:0 !important; scrollbar-gutter:auto; }
+ .payout-ticket { background:white !important; color:black !important; padding:12mm; }
+ .payout-ticket * { color:black !important; }
+ .payout-ticket table { width:100%; font-size:10pt; }
+ .payout-ticket tr { break-inside:avoid; }
+ .payout-ticket thead { display:table-header-group; }
+}

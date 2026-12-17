@@ -57,7 +57,7 @@ async function actor(user) {
   const endpoint = `/api/organizations/${org.id}/budget-requests`;
   const settings = `/api/organizations/${org.id}/budget-approval-settings`;
   const body = { title: 'Youth outreach budget', description: 'Food and supplies for the church youth outreach.', amount: '250.50', currency: 'GHS', neededBy: '2026-12-15' };
-  const route = { reviewerId: reviewerUser.id, pastorId: pastorUser.id };
+  const route = { reviewerId: reviewerUser.id, pastorId: pastorUser.id, twoStageApproval: true };
   const decision = id => `${endpoint}/${id}/decision`;
 
   assert.equal((await (await fetch(base + endpoint)).json()).success, false);
@@ -67,10 +67,10 @@ async function actor(user) {
   assert.equal(queued.data.mainApproverId, outsiderUser.id);
   assert.equal(queued.data.secondApproverId, null);
   assert.equal(queued.data.status, 'PENDING_MAIN');
-  assert.equal((await outsider(`${unconfiguredEndpoint}/${queued.data.id}/decision`, 'POST', { decision: 'APPROVED' })).data.status, 'PENDING_SECOND', 'Owner acting as reviewer may forward own request but cannot finalize it');
+  assert.equal(queued.data.approvalStages, 1, 'New organizations default to one master approval');
   assert.equal((await outsider(`${unconfiguredEndpoint}/${queued.data.id}/decision`, 'POST', { decision: 'APPROVED' })).status, 403);
   assert.equal((await adminA(settings, 'PUT', route)).status, 403, 'Admins cannot assign approvers');
-  assert.equal((await owner(settings, 'PUT', { reviewerId: reviewerUser.id, pastorId: reviewerUser.id })).status, 400);
+  assert.equal((await owner(settings, 'PUT', { reviewerId: reviewerUser.id, pastorId: reviewerUser.id, twoStageApproval: true })).status, 400);
   assert.equal((await owner(settings, 'PUT', { ...route, pastorId: outsiderUser.id })).status, 400);
   assert.equal((await owner(settings, 'PUT', route)).status, 200);
   const options = await adminA(`${endpoint}/options`);

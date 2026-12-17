@@ -1,44 +1,41 @@
 "use client";
-
-import UserAvatar from "@/components/shared/UserAvatar";
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Card,
-  CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
+  CardContent,
+  CardDescription,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { budgetApi } from "@/lib/budget-requests/client";
 import type { ApprovalOptions } from "@/lib/budget-requests/types";
 import { toast } from "sonner";
-
 export default function ApprovalSettings({
   organizationId,
 }: {
   organizationId: string;
 }) {
-  const [options, setOptions] = useState<ApprovalOptions | null>(null);
-  const [reviewerId, setReviewerId] = useState("");
-  const [pastorId, setPastorId] = useState("");
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const endpoint = `/api/organizations/${organizationId}/budget-approval-settings`;
+  const router = useRouter(),
+    endpoint = `/api/organizations/${organizationId}/budget-approval-settings`;
+  const [options, setOptions] = useState<ApprovalOptions | null>(null),
+    [reviewerId, setReviewerId] = useState(""),
+    [pastorId, setPastorId] = useState(""),
+    [cashOfficerId, setCashOfficerId] = useState(""),
+    [twoStage, setTwoStage] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
   const load = useCallback(async () => {
     try {
       const data = await budgetApi<ApprovalOptions>(endpoint);
       setOptions(data);
       setReviewerId(data.reviewer?.id ?? "");
       setPastorId(data.pastor?.id ?? "");
+      setCashOfficerId(data.cashOfficer?.id ?? "");
+      setTwoStage(data.approvalStages === 2);
       setError("");
     } catch (error) {
       setError((error as Error).message);
@@ -48,107 +45,156 @@ export default function ApprovalSettings({
     void load();
   }, [load]);
   async function save() {
-    setSaving(true);
+    setBusy(true);
     setError("");
     try {
       const data = await budgetApi<ApprovalOptions>(endpoint, {
         method: "PUT",
-        body: JSON.stringify({ reviewerId, pastorId }),
+        body: JSON.stringify({
+          reviewerId,
+          pastorId:
+            twoStage || options?.pendingTwoStage ? pastorId || null : null,
+          cashOfficerId: cashOfficerId || null,
+          twoStageApproval: twoStage,
+        }),
       });
       setOptions(data);
-      toast.success("Budget approval route saved");
+      router.refresh();
+      toast.success("Approval and cash assignments saved");
     } catch (error) {
       setError((error as Error).message);
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   }
   return (
     <Card className="mb-6">
       <CardHeader>
-        <CardTitle>Budget approval settings</CardTitle>
+        <CardTitle>Approval and cash settings</CardTitle>
         <CardDescription>
-          The owner assigns the approval route. Members never choose their
-          approvers.
+          The owner configures the approval route and assigns a separate person
+          to process cash.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-6">
         {error && (
           <p role="alert" className="text-sm text-destructive">
-            {error}{" "}
-            <button className="underline" onClick={load}>
-              Retry
-            </button>
+            {error}
           </p>
         )}
-        {!options && !error && (
+        {!options ? (
+          <p>Loading settings…</p>
+        ) : !options.isOwner ? (
           <p className="text-sm text-muted-foreground">
-            Loading approval settings…
+            New requests use{" "}
+            {options.approvalStages === 2
+              ? "two approvals"
+              : "one master approval"}
+            . Master approver: {options.reviewer?.name ?? "Not assigned"}. Cash
+            officer: {options.cashOfficer?.name ?? "Not assigned"}. Only the
+            owner can change assignments.
           </p>
-        )}
-        {options &&
-          (options.isOwner ? (
-            <>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {[
-                  {
-                    label: "First approval · budget reviewer",
-                    value: reviewerId,
-                    change: setReviewerId,
-                    other: pastorId,
-                  },
-                  {
-                    label: "Final approval · pastor",
-                    value: pastorId,
-                    change: setPastorId,
-                    other: reviewerId,
-                  },
-                ].map(({ label, value, change, other }, index) => (
-                  <div className="space-y-2" key={label}>
-                    <Label htmlFor={`approver-${index}`}>{label}</Label>
-                    <Select value={value} onValueChange={change}>
-                      <SelectTrigger
-                        id={`approver-${index}`}
-                        className="w-full"
-                      >
-                        <SelectValue placeholder="Choose an organization member" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {options.members.map((member) => (
-                          <SelectItem
-                            key={member.id}
-                            value={member.id}
-                            disabled={member.id === other}
-                          >
-                            <span className="flex items-center gap-2"><UserAvatar linked={false} userId={member.id} name={member.name} className="size-6 text-[10px]" />{member.name} · {member.email}</span>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+        ) : (
+          <>
+            <div className="flex items-start justify-between gap-4 bg-muted/30 p-4">
+              <div className="space-y-2">
+                <Label htmlFor="two-stage-approval">
+                  Enable a second approval
+                </Label>
+                <p className="text-sm text-muted-foreground">
+                  {twoStage
+                    ? "Two different people approve each new request."
+                    : "One master approver gives the final go-ahead on new requests."}
+                </p>
+              </div>
+              <Switch
+                id="two-stage-approval"
+                checked={twoStage}
+                disabled={busy}
+                onCheckedChange={setTwoStage}
+              />
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2">
+              {[
+                {
+                  id: "master-approver",
+                  label: twoStage ? "First approver" : "Master approver",
+                  value: reviewerId,
+                  change: setReviewerId,
+                  show: true,
+                },
+                {
+                  id: "second-approver",
+                  label: twoStage
+                    ? "Second / final approver"
+                    : "Second approver for existing requests",
+                  value: pastorId,
+                  change: setPastorId,
+                  show: twoStage || Boolean(options.pendingTwoStage),
+                },
+                {
+                  id: "cash-officer",
+                  label: "Cash officer — bank collection and payouts",
+                  value: cashOfficerId,
+                  change: setCashOfficerId,
+                  show: true,
+                },
+              ]
+                .filter((row) => row.show)
+                .map((row) => (
+                  <div key={row.id} className="space-y-2">
+                    <Label htmlFor={row.id}>{row.label}</Label>
+                    <select
+                      id={row.id}
+                      value={row.value}
+                      disabled={busy}
+                      onChange={(event) => row.change(event.target.value)}
+                      className="h-10 w-full border bg-background px-3 text-sm"
+                    >
+                      <option value="">Not assigned</option>
+                      {options.members.map((member) => (
+                        <option key={member.id} value={member.id}>
+                          {member.name} · {member.email}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 ))}
-              </div>
-              <p className="text-sm text-muted-foreground">
-                Requests go to the reviewer first, then to the pastor for the
-                final go-ahead. Changes reroute unfinished stages; recorded
-                decisions stay in history. Any active organization member can be the reviewer; the owner can change this assignment. The assigned reviewer may give first approval to their own request, but a different person must give final approval. A pastor cannot give final approval to their own request.
-              </p>
-              <Button
-                onClick={save}
-                disabled={
-                  saving || !reviewerId || !pastorId || reviewerId === pastorId
-                }
-              >
-                {saving ? "Saving…" : "Save approval route"}
-              </Button>
-            </>
-          ) : (
+            </div>
             <p className="text-sm text-muted-foreground">
-              Reviewer: {options.reviewer?.name ?? "Not assigned"} → Final
-              pastor: {options.pastor?.name ?? "Not assigned"}. Only the
-              organization owner can change this route.
+              The cash officer must be different from the approvers. Only that
+              officer can access bank payout sheets, record collection and hand
+              over funds. Requesters confirm their own receipts.
             </p>
-          ))}
+            <p className="text-sm text-muted-foreground">
+              The stage switch applies to new requests. Existing requests keep
+              their required approvals; assignment changes reroute unfinished
+              stages. Final approval of your own request is blocked.
+            </p>
+            {!cashOfficerId && (
+              <p className="text-sm">
+                Assign a cash officer before anyone can process approved
+                budgets.
+              </p>
+            )}
+            <Button
+              disabled={
+                busy ||
+                !reviewerId ||
+                (twoStage && (!pastorId || pastorId === reviewerId)) ||
+                Boolean(
+                  cashOfficerId &&
+                  (cashOfficerId === reviewerId ||
+                    ((twoStage || Boolean(options.pendingTwoStage)) &&
+                      cashOfficerId === pastorId)),
+                )
+              }
+              onClick={() => void save()}
+            >
+              {busy ? "Saving…" : "Save approval and cash settings"}
+            </Button>
+          </>
+        )}
       </CardContent>
     </Card>
   );

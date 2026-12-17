@@ -24,15 +24,9 @@ export const requestSchema = z.object({
     .optional(),
 });
 
-export const approvalSettingsSchema = z
-  .object({
-    reviewerId: z.string().uuid(),
-    pastorId: z.string().uuid(),
-  })
-  .refine((data) => data.reviewerId !== data.pastorId, {
-    message: "The reviewer and final pastor must be different people",
-    path: ["pastorId"],
-  });
+export const approvalSettingsSchema = z.object({
+ reviewerId:z.string().uuid(),pastorId:z.string().uuid().nullable().optional(),twoStageApproval:z.boolean().optional(),cashOfficerId:z.string().uuid().nullable().optional(),
+}).strict();
 
 export const decisionSchema = z
   .object({

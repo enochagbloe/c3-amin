@@ -1,9 +1,10 @@
 export type RequestStatus =
   "PENDING_MAIN" | "PENDING_SECOND" | "APPROVED" | "REJECTED";
 export type CashStatus = "NOT_RELEASED" | "WITH_REVIEWER" | "AWAITING_RECEIPT" | "RECEIVED";
-export const cashLabels: Record<CashStatus, string> = { NOT_RELEASED: "Awaiting cash collection", WITH_REVIEWER: "Cash with reviewer", AWAITING_RECEIPT: "Awaiting requester confirmation", RECEIVED: "Received · expense recorded" };
+export const cashLabels: Record<CashStatus, string> = { NOT_RELEASED: "Awaiting cash collection", WITH_REVIEWER: "Cash collected by cash officer", AWAITING_RECEIPT: "Awaiting requester confirmation", RECEIVED: "Received · expense recorded" };
 export type Person = { id: string; name: string };
 export type BudgetRequest = {
+  approvalStages: number;
   href?: string;
   external?: boolean;
   id: string;
@@ -37,6 +38,9 @@ export type BudgetRequest = {
 };
 export type ApprovalOptions = {
   userId: string;
+  approvalStages:number;
+  pendingTwoStage:number;
+  cashOfficer:Person|null;
   isOwner: boolean;
   reviewer: Person | null;
   pastor: Person | null;

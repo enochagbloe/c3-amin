@@ -69,14 +69,14 @@ function deliveredToken(email) {
   assert.equal((await invited('/api/profile', 'PATCH', { name: 'My name', phone: '', bio: 'Church member' })).code, 200);
   const organizations = (await invited('/api/organizations')).data; assert.equal(organizations.find(item => item.id === org.id).expenses.length, 0, 'Workspace listing must not leak financial rows');
   assert.equal((await owner(`/api/budgetTracker?orgId=${org.id}`)).data[0].id, expense.id);
-  await owner(root + '/budget-approval-settings', 'PUT', { reviewerId: users[0].id, pastorId: users[3].id });
+  await owner(root + '/budget-approval-settings', 'PUT', { reviewerId: users[0].id, pastorId: users[3].id, twoStageApproval: true });
   const budgetBody = { title: 'Private request', description: 'A budget request from an invited member.', amount: '20.00', currency: 'GHS' };
   const own = (await invited(root + '/budget-requests', 'POST', budgetBody)).data;
   const someoneElse = (await other(root + '/budget-requests', 'POST', budgetBody)).data;
   assert.equal((await invited(root + '/budget-requests?scope=all')).data.total, 1);
   assert.equal((await invited(root + '/budget-requests/' + someoneElse.id)).code, 404);
   assert.equal((await invited(root + '/budget-requests/' + own.id + '/decision', 'POST', { decision: 'APPROVED' })).code, 403);
-  await owner(root + '/budget-approval-settings', 'PUT', { reviewerId: users[1].id, pastorId: users[3].id });
+  await owner(root + '/budget-approval-settings', 'PUT', { reviewerId: users[1].id, pastorId: users[3].id, twoStageApproval: true });
   assert.equal((await invited(root + '/budget-requests/' + someoneElse.id + '/decision', 'POST', { decision: 'APPROVED' })).data.status, 'PENDING_SECOND');
   assert.equal((await invited(`/api/incomeTracker?orgId=${org.id}`)).code, 403, 'Reviewer assignment does not grant finance access');
   assert.equal((await pastor(root + '/budget-requests/' + someoneElse.id + '/decision', 'POST', { decision: 'APPROVED' })).data.status, 'APPROVED');

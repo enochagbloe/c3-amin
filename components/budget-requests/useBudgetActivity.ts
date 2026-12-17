@@ -5,7 +5,7 @@ import { useOptionalOrganizationAccess } from "@/components/organizations/Organi
 import { budgetApi, BudgetApiError } from "@/lib/budget-requests/client";
 export function useBudgetActivity<T>(endpoint: string) {
   const access = useOptionalOrganizationAccess();
-  const cacheScope = access ? `${access.userId}:${access.organizationId}:${access.role}:${access.canReviewBudgets}` : "";
+  const cacheScope = access ? `${access.userId}:${access.organizationId}:${access.role}:${access.canReviewBudgets}:${access.canManageCash}` : "";
   const key = `${cacheScope}:${endpoint}`;
   const [state,setState] = useState<{ key: string; data: T | null; error: string }>(() => ({key,data:peekPrivateCache<T>(endpoint,cacheScope),error:""}));
   const refresh = useCallback(async (signal?: AbortSignal, fresh = true) => {

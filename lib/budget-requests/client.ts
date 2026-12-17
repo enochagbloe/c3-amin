@@ -8,7 +8,7 @@ export async function budgetApi<T>(url: string, init?: RequestInit, options?: { 
    if (!response.ok || !result?.success) throw new BudgetApiError(result?.error?.message || (response.status === 401 ? "Your session has expired. Please sign in again." : "Unable to load this page. Please try again."),response.status);
    return result.data as T;
  };
- const data = read ? await readPrivateCache(url,load,options?.fresh) : await load();
+ const data = read && !url.includes("/cash-flow") ? await readPrivateCache(url,load,options?.fresh) : await load();
  if(init?.signal?.aborted) throw new DOMException("Request cancelled", "AbortError");
  if(!read && !url.endsWith("/recents")) { clearPrivateCache(); if(typeof window !== "undefined") window.dispatchEvent(new Event("budget-activity")); }
  return data;

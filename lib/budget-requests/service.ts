@@ -1,3 +1,5 @@
+import { redactCash } from "@/lib/cash-flow/redact";
+import { notifyCashOfficer } from "@/lib/cash-flow/notifications";
 import { notifyBudget, organizationOwners } from "./notifications";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/lib/generated/prisma";
@@ -19,14 +21,15 @@ export const requestInclude = {
 
 export async function listRequests(context: RequestContext, input: unknown) {
   const { scope, page } = listSchema.parse(input);
+  if(scope==="payments"&&!context.canManageCash)throw new ForbiddenError("Cash tracking is restricted to the assigned cash officer");
   const filter: Prisma.BudgetRequestWhereInput =
     scope === "mine"
       ? { requesterId: context.userId }
       : scope === "inbox"
         ? {
             OR: [
-              { mainApproverId: context.userId, status: "PENDING_MAIN" },
-              { secondApproverId: context.userId, status: "PENDING_SECOND" },
+              { mainApproverId: context.userId, status: "PENDING_MAIN", OR:[{approvalStages:2},{requesterId:{not:context.userId}}] },
+              { secondApproverId: context.userId, status: "PENDING_SECOND",requesterId:{not:context.userId} },
             ],
           }
         : scope === "payments" ? { status: "APPROVED" } : {};
@@ -41,7 +44,7 @@ export async function listRequests(context: RequestContext, input: unknown) {
     }),
     prisma.budgetRequest.count({ where }),
   ]);
-  return { requests, total, page, pageSize: 20 };
+  return { requests:requests.map(r=>redactCash(r,context)), total, page, pageSize: 20 };
 }
 
 export async function getRequest(context: RequestContext, requestId: string) {
@@ -51,7 +54,7 @@ export async function getRequest(context: RequestContext, requestId: string) {
     include: requestInclude,
   });
   if (!request) throw new NotFoundError("Budget request");
-  return request;
+  return redactCash(request,context);
 }
 
 export async function createRequest(context: RequestContext, input: unknown) {
@@ -64,7 +67,8 @@ export async function createRequest(context: RequestContext, input: unknown) {
       });
       const mainApproverId =
         organization.budgetReviewerId ?? organization.members[0]?.userId;
-      const secondApproverId = organization.budgetPastorId;
+      const secondApproverId = organization.approvalStages === 2 ? organization.budgetPastorId : null;
+      if(organization.approvalStages===2&&!secondApproverId)throw new RequestError(400,"Assign the second approver in organization settings");
       if (
         !mainApproverId ||
         mainApproverId === secondApproverId
@@ -97,6 +101,7 @@ export async function createRequest(context: RequestContext, input: unknown) {
             : null,
           organizationId: context.organizationId,
           requesterId: context.userId,
+          approvalStages:organization.approvalStages,
           mainApproverId,
           secondApproverId,
           events: {
@@ -121,6 +126,7 @@ export async function decideRequest(
   requestId: string,
   input: unknown,
 ) {
+  if(context.canManageCash)throw new ForbiddenError("The cash officer processes payouts and cannot act as a budget approver");
   const data = decisionSchema.parse(input);
   z.string().uuid().parse(requestId);
   return prisma.$transaction(
@@ -140,7 +146,7 @@ export async function decideRequest(
       const approverId =
         stage === "MAIN" ? request.mainApproverId : request.secondApproverId;
       if (
-        (stage === "SECOND" && context.userId === request.requesterId) ||
+        ((stage === "SECOND" || request.approvalStages===1) && context.userId === request.requesterId) ||
         context.userId !== approverId
       ) {
         throw new ForbiddenError(
@@ -154,7 +160,7 @@ export async function decideRequest(
       const status =
         data.decision === "REJECTED"
           ? "REJECTED"
-          : stage === "MAIN"
+          : stage === "MAIN" && request.approvalStages === 2
             ? "PENDING_SECOND"
             : "APPROVED";
       // Compare-and-set prevents double decisions and duplicate audit events under concurrent requests.
@@ -176,13 +182,14 @@ export async function decideRequest(
           comment: data.comment || null,
         },
       });
+      if(status==="APPROVED")await notifyCashOfficer(tx,context.organizationId,context.userId,"Approved budget ready for cash processing",request.title);
       await notifyBudget(tx, { organizationId: context.organizationId, requestId, actorId: context.userId,
         recipients: [...await organizationOwners(tx, context.organizationId), request.requesterId, ...(status === "PENDING_SECOND" ? [request.secondApproverId] : status === "APPROVED" ? [request.mainApproverId] : [])],
         title: status === "REJECTED" ? "Budget request rejected" : status === "APPROVED" ? "Budget approved · cash collection pending" : "First approval recorded · awaiting final approval", message: request.title });
-      return tx.budgetRequest.findUniqueOrThrow({
+      return redactCash(await tx.budgetRequest.findUniqueOrThrow({
         where: { id: requestId },
         include: requestInclude,
-      });
+      }),context);
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 30000 },
   );

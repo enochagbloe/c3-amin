@@ -479,9 +479,9 @@ export async function removeOrganizationMember(
       throw new ForbiddenError("You must be an OWNER or ADMIN to remove members");
     }
 
-    const assignedOrganization = await prisma.organization.findFirst({ where: { id: member.organizationId, OR: [{ budgetReviewerId: member.userId }, { budgetPastorId: member.userId }] } });
+    const assignedOrganization = await prisma.organization.findFirst({ where: { id: member.organizationId, OR: [{ budgetReviewerId: member.userId }, { budgetPastorId: member.userId },{budgetCashOfficerId:member.userId}] } });
     const pendingAssignment = await prisma.budgetRequest.findFirst({ where: { organizationId: member.organizationId, status: { in: ['PENDING_MAIN', 'PENDING_SECOND'] }, OR: [{ mainApproverId: member.userId }, { secondApproverId: member.userId }] } });
-    const pendingCash = await prisma.budgetRequest.findFirst({ where: { organizationId: member.organizationId, status: 'APPROVED', cashStatus: { not: 'RECEIVED' }, OR: [{ mainApproverId: member.userId }, { requesterId: member.userId }] }, select: { id: true } });
+    const pendingCash = await prisma.budgetRequest.findFirst({ where: { organizationId: member.organizationId, status: 'APPROVED', cashStatus: { not: 'RECEIVED' }, requesterId: member.userId }, select: { id: true } });
     const pendingExternal = await prisma.externalBudgetApplication.findFirst({where:{organizationId:member.organizationId,status:{in:["PENDING_MAIN","PENDING_SECOND"]},OR:[{reviewerId:member.userId},{finalApproverId:member.userId}]},select:{id:true}});
     if(pendingExternal) throw new ForbiddenError("Reassign pending external budgets before removing this member");
     if (pendingCash) throw new ForbiddenError('Complete this member’s cash handovers and receipt confirmations before removing them');

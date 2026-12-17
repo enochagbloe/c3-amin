@@ -1,4 +1,6 @@
 "use client";
+import { useOrganizationAccess } from "@/components/organizations/OrganizationAccessProvider";
+import MemberResetLink from "./MemberResetLink";
 import { MemberProfileLink } from "./MemberProfileContext";
 import UserAvatar from "@/components/shared/UserAvatar";
 import { useCallback, useEffect, useState } from "react";
@@ -17,6 +19,7 @@ export default function TeamMembers({
 }: {
   organizationId: string;
 }) {
+  const access = useOrganizationAccess();
   const [data, setData] = useState<{ members: Member[]; total: number } | null>(
       null,
     ),
@@ -79,8 +82,9 @@ export default function TeamMembers({
                       {member.user?.email}
                     </p>
                   </div></div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-start gap-3">
                     <Badge variant="outline">{member.role.toLowerCase()}</Badge>
+                    {(member.role !== "OWNER" || member.userId === access.userId) && <MemberResetLink organizationId={organizationId} userId={member.userId} name={member.user?.name ?? "member"} />}
                     {member.role !== "OWNER" && (
                       <Button
                         size="sm"

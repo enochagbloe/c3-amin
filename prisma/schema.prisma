@@ -90,19 +90,21 @@ model ChatMessage {
 }
 
 model ExpenseTracker {
-  id              String         @id @default(cuid())
-  name            String
-  currency        String         @default("USD")
-  budgetRequestId String?        @unique
-  budgetRequest   BudgetRequest? @relation(fields: [budgetRequestId], references: [id], onDelete: SetNull)
-  amount          Float
-  date            DateTime       @default(now())
-  status          Status         @default(pending)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  author          String
-  description     String?
-  organizationId  String?
+  externalApplicationId String?                    @unique
+  externalApplication   ExternalBudgetApplication? @relation(fields: [externalApplicationId], references: [id], onDelete: SetNull)
+  id                    String                     @id @default(cuid())
+  name                  String
+  currency              String                     @default("USD")
+  budgetRequestId       String?                    @unique
+  budgetRequest         BudgetRequest?             @relation(fields: [budgetRequestId], references: [id], onDelete: SetNull)
+  amount                Float
+  date                  DateTime                   @default(now())
+  status                Status                     @default(pending)
+  createdAt             DateTime                   @default(now())
+  updatedAt             DateTime                   @updatedAt
+  author                String
+  description           String?
+  organizationId        String?
 
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -167,6 +169,9 @@ enum FieldType {
 }
 
 model Organization {
+  approvalStages      Int                         @default(1)
+  budgetCashOfficerId String?
+  payoutBatches       PayoutBatch[]
   externalBudgetLinks ExternalBudgetLink[]
   externalBudgets     ExternalBudgetApplication[]
   updateReads         OrganizationUpdateRead[]
@@ -223,6 +228,8 @@ enum BudgetRequestAction {
 }
 
 model BudgetRequest {
+  approvalStages     Int                  @default(2)
+  payoutItem         PayoutItem?
   recentVisits       OrganizationRecent[]
   cashStatus         CashStatus           @default(NOT_RELEASED)
   reviewerReceivedAt DateTime?
@@ -339,6 +346,7 @@ model OrganizationInvitation {
 }
 
 model BudgetNotification {
+  cashOnly              Boolean                    @default(false)
   externalApplicationId String?
   externalApplication   ExternalBudgetApplication? @relation(fields: [externalApplicationId], references: [id], onDelete: Cascade)
   ownerOnly             Boolean                    @default(false)
@@ -421,26 +429,38 @@ model ExternalBudgetLink {
 }
 
 model ExternalBudgetApplication {
-  notifications   BudgetNotification[]
-  id              String                @id @default(uuid())
-  organizationId  String
-  organization    Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  linkId          String
-  link            ExternalBudgetLink    @relation(fields: [linkId], references: [id], onDelete: Cascade)
-  submissionKey   String
-  name            String
-  email           String
-  department      String
-  neededBy        DateTime
-  items           Json
-  amount          Decimal               @db.Decimal(14, 2)
-  currency        String
-  reviewerId      String
-  finalApproverId String
-  status          BudgetRequestStatus   @default(PENDING_MAIN)
-  createdAt       DateTime              @default(now())
-  updatedAt       DateTime              @updatedAt
-  events          ExternalBudgetEvent[]
+  approvalStages     Int                   @default(2)
+  cashStatus         CashStatus            @default(NOT_RELEASED)
+  collectedAt        DateTime?
+  handedOverAt       DateTime?
+  receiptConfirmedAt DateTime?
+  paymentReference   String?
+  receiptTokenHash   String?               @unique
+  receiptExpiresAt   DateTime?
+  receiptLastSentAt  DateTime?
+  receiptEmailStatus String?
+  payoutItem         PayoutItem?
+  expense            ExpenseTracker?
+  notifications      BudgetNotification[]
+  id                 String                @id @default(uuid())
+  organizationId     String
+  organization       Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  linkId             String
+  link               ExternalBudgetLink    @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  submissionKey      String
+  name               String
+  email              String
+  department         String
+  neededBy           DateTime
+  items              Json
+  amount             Decimal               @db.Decimal(14, 2)
+  currency           String
+  reviewerId         String
+  finalApproverId    String?
+  status             BudgetRequestStatus   @default(PENDING_MAIN)
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  events             ExternalBudgetEvent[]
 
   @@unique([linkId, submissionKey])
   @@index([organizationId, reviewerId, status])
@@ -459,4 +479,31 @@ model ExternalBudgetEvent {
   createdAt     DateTime                  @default(now())
 
   @@index([applicationId, createdAt])
+}
+
+model PayoutBatch {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdById    String
+  createdByName  String
+  createdAt      DateTime     @default(now())
+  collectedAt    DateTime?
+  bankReference  String?
+  items          PayoutItem[]
+}
+
+model PayoutItem {
+  id                    String                     @id @default(uuid())
+  batchId               String
+  batch                 PayoutBatch                @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  requestId             String?                    @unique
+  request               BudgetRequest?             @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  externalApplicationId String?                    @unique
+  externalApplication   ExternalBudgetApplication? @relation(fields: [externalApplicationId], references: [id], onDelete: SetNull)
+  recipientName         String
+  title                 String
+  amount                Decimal                    @db.Decimal(14, 2)
+  currency              String
+  approvalEvidence      Json
 }

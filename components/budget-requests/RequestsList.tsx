@@ -71,13 +71,13 @@ export default function RequestsList({
           },
           {
             icon: Clock,
-            title: "First approval",
-            text: "Your designated reviewer checks it.",
+            title: "Approval",
+            text: "Follow the organization’s one- or two-stage approval route.",
           },
           {
             icon: ShieldCheck,
-            title: "Final go-ahead",
-            text: "The pastor gives the final approval.",
+            title: "Cash receipt",
+            text: "Confirm receipt after the cash officer hands over your approved funds.",
           },
         ].map(({ icon: Icon, title, text }) => (
           <Card key={title}>
@@ -100,7 +100,7 @@ export default function RequestsList({
       >
         <TabsList className="flex h-auto w-fit flex-wrap">
           <TabsTrigger value="mine">My requests</TabsTrigger>
-          <TabsTrigger value="payments">Cash tracking</TabsTrigger>
+          {access.canManageCash && <TabsTrigger value="payments">Cash tracking</TabsTrigger>}
           {access.canReviewBudgets && (
             <TabsTrigger value="inbox">Needs my approval</TabsTrigger>
           )}

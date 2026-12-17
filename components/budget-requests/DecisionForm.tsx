@@ -59,14 +59,14 @@ export default function DecisionForm({
     <Card id="budget-decision" className="scroll-mt-6">
       <CardHeader>
         <CardTitle>
-          {request.status === "PENDING_MAIN"
+          {request.status === "PENDING_MAIN" && request.approvalStages === 2
             ? "Review budget request"
-            : "Pastor’s final approval"}
+            : "Final budget approval"}
         </CardTitle>
         <CardDescription>
-          {request.status === "PENDING_MAIN"
+          {request.status === "PENDING_MAIN" && request.approvalStages === 2
             ? "Approve to send this request to the pastor, or reject with a reason."
-            : "Give the final go-ahead, or reject with a reason."}
+            : "Approve this budget for cash processing, or reject with a reason."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -95,7 +95,7 @@ export default function DecisionForm({
           <Button disabled={saving} onClick={() => decide("APPROVED")}>
             {saving
               ? "Recording decision…"
-              : request.status === "PENDING_MAIN"
+              : request.status === "PENDING_MAIN" && request.approvalStages === 2
                 ? "Approve and send to pastor"
                 : "Give final approval"}
           </Button>

@@ -37,18 +37,18 @@ The deployment uses a separate Neon project named `c3-budget`. Existing database
 
 Open an organization and choose **Budget requests**. The dashboard also has **Request budget** and **Request history** buttons. This workflow is only available inside an organization.
 
-The organization owner sets the **Budget approval settings** on the organization Settings page: one first-stage budget reviewer (the owner by default) and a different final-stage pastor. Members submit a title, purpose, amount, currency, and optional needed-by date. They cannot choose or override approvers.
+The organization owner sets the **Budget approval settings** on the organization Settings page: a master approver (the owner by default), an optional different second approver, and a separate cash officer. The second-approval switch defaults off for new requests; turning it on requires two different approvers. Existing requests retain their stage count when the switch changes. Members submit a title, purpose, amount, currency, and optional needed-by date. They cannot choose or override approvers.
 
-Requests progress from `PENDING_MAIN` to `PENDING_SECOND` to `APPROVED`. Either approver can reject at their own stage with a reason. Final decisions cannot be changed. The requester, organization owner, and assigned approvers can read the request and its decision history; other members, including unassigned admins, cannot. Requests are kept separate from shared expense tables. Approval authorizes the budget; it does not record a payment or expenditure.
+One-stage requests progress from `PENDING_MAIN` to `APPROVED`; two-stage requests progress through `PENDING_SECOND`. Either approver can reject at their own stage with a reason. Final decisions cannot be changed. The requester, organization owner, and assigned approvers can read the request and its decision history; other members, including unassigned admins, cannot. Requests are kept separate from shared expense tables. Approval authorizes the budget; it does not record a payment or expenditure.
 
-Approvers work from **Needs my approval**; the pastor receives the request there only after the first approval. **Oversight** shows everything the current user may see, and **My requests** preserves the member’s request history. An assigned reviewer may give first approval to their own request; final approval must come from a different person and cannot be given by the requester. The owner can assign another approver in settings if necessary. Settings changes reroute unfinished stages and add an audit event, preserving completed decisions.
+Approvers work from **Needs my approval**; the pastor receives the request there only after the first approval. **Oversight** shows everything the current user may see, and **My requests** preserves the member’s request history. In two-stage mode an assigned reviewer may give first approval to their own request; final approval, including single-stage master approval, cannot be given by the requester. The owner can assign another approver in settings if necessary. Settings changes reroute unfinished stages and add an audit event, preserving completed decisions.
 
 Endpoints (authenticated organization membership required):
 
 - `GET/POST /api/organizations/:id/budget-requests` — scoped history / submit a request.
 - `GET /api/organizations/:id/budget-requests/:requestId` — private details and history.
 - `POST /api/organizations/:id/budget-requests/:requestId/decision` — `{ decision: "APPROVED" | "REJECTED", comment?: string }`.
-- `GET/PUT /api/organizations/:id/budget-approval-settings` — read route / owner-only assignment `{ reviewerId, pastorId }`.
+- `GET/PUT /api/organizations/:id/budget-approval-settings` — read route / owner-only assignment `{ reviewerId, pastorId, twoStageApproval, cashOfficerId }`.
 
 Run workflow tests against an isolated Neon branch and a local server using that branch: `node --env-file=.env.budget-test scripts/budget-requests-smoke.cjs`. The test creates and deletes its own fixture organizations and users. Never point the test at a server using a different database. It checks automatic routing, private access, owner permissions, sequential approvals, race conditions, rejection, self-approval, reassignment and audit history.
 
@@ -82,22 +82,26 @@ node --env-file=.env.budget-test --require ./scripts/testing/resend-preload.cjs 
 
 In another terminal, set the same `TEAM_TEST_OUTBOX` path and run `node --env-file=.env.budget-test scripts/team-smoke.cjs`. The preloader only runs when explicitly supplied to Node; production startup does not load it. It intercepts Resend calls for isolated tests and captures test email payloads locally.
 
-The owner may assign any active organization member as reviewer and change that assignment in Settings → Organization. Assigned reviewers may first-approve their own requests and forward them to the final pastor. Final self-approval remains forbidden.
+The owner may assign any active organization member as reviewer and change that assignment in Settings → Organization. In two-stage mode reviewers may forward their own requests to the final approver. Final self-approval remains forbidden in both modes.
 
 ## Cash handover and confirmed expenses
 
-Final approval does not create an expense. The request retains its approval status and has a separate cash status:
+Final approval does not create an expense. Only the current assigned cash officer can access **Private → Cash processing**, create or print bank payout authorizations, record collection, and record individual handovers. Owner/admin/approver status does not bypass this permission. Reassigning the officer immediately revokes the previous officer's workspace, bank details, print access and cash-only notifications.
 
-1. `NOT_RELEASED`: the assigned reviewer records collecting the full approved amount, optionally adding a voucher/reference.
-2. `WITH_REVIEWER`: the same assigned reviewer records handing the cash to the requester.
-3. `AWAITING_RECEIPT`: only the requester can confirm receiving the full amount.
-4. `RECEIVED`: one approved organization expense is recorded for the organization owner, with the approved amount, currency and confirmation date.
+Payout sheets snapshot each approved recipient, amount, currency and approval evidence. Requests cannot appear on multiple sheets. Totals remain separate by currency. The officer records actual bank collection with a required bank reference, then records each recipient's handover:
 
-`POST /api/organizations/:id/budget-requests/:requestId/cash` accepts `{ action: "RECEIVE_FUNDS" | "HAND_OVER" | "CONFIRM_RECEIPT", reference?: string }`. Amounts and recipients cannot be supplied by clients. All transitions require final approval and are audited with actor and server timestamp. Receipt confirmation and expense creation run in one serializable transaction, protected by a unique budget-to-expense link. Retrying confirmation is idempotent. Confirmed budget expenses cannot be deleted or have their status changed through ordinary expense actions. Cash handling remains with the request's assigned reviewer after approval; changing organization approval settings changes only unfinished approval stages.
+1. `NOT_RELEASED`: approved and awaiting bank processing.
+2. `WITH_REVIEWER`: bank collection recorded; the historical enum name now represents the assigned cash officer.
+3. `AWAITING_RECEIPT`: handover recorded; the recipient must confirm receipt.
+4. `RECEIVED`: exactly one approved organization expense is created with the amount, currency, date and organization owner.
 
-Dashboard activity and the notification bell refresh every 30 seconds and on focus. `GET /api/organizations/:id/budget-requests/summary` returns only visible request totals, current tasks and recent decisions. `GET/PATCH /api/organizations/:id/notifications` lists and marks only the current member's visible notifications. New request, approval, reassignment and cash events notify the relevant participants in-app. No new email delivery or cash transfer is initiated by these features. Notifications do not reveal requests after the recipient loses access.
+Collection uses `POST /api/organizations/:id/cash-flow/batches/:batchId`. Member handover and confirmation use `POST /api/organizations/:id/budget-requests/:requestId/cash` with `HAND_OVER` or `CONFIRM_RECEIPT`. Requesters can confirm only their own receipts; cash officers cannot confirm for them. Amounts and recipients come from approved database records. Serializable transactions and unique expense links prevent duplicate expenses. The app records collection evidence; it does not initiate bank transfers.
 
-Run `node --env-file=.env.budget-test scripts/cash-receipts-smoke.cjs` against the matching isolated local server. It covers permissions, ordering, private notifications, no expense before requester confirmation, currency, and duplicate/concurrent confirmations. Existing expense currencies default to USD; newly confirmed requests keep their explicitly selected currency and expense totals display separate currency groups.
+External applicants follow the same approval and payout process without becoming members. After handover, the application emails a private 30-day, single-use receipt confirmation link using the configured Resend sender. Only its hash is stored. Failed delivery is visible to the officer and can be retried after sender setup; no expense is created until recipient confirmation. Bank references are visible only to the cash officer. Raw external receipt links are delivered only to the recipient's email and never returned through the officer's API. Repeated confirmation is idempotent.
+
+Dashboard activity and notifications refresh on focus and every 30 seconds. Ordinary private reads share a short-lived in-memory cache scoped by account, organization and permissions; mutations invalidate it. Cash workspace and bank sheets always load fresh. No financial responses or reset links are persisted in browser storage or shared server caches. Notifications target only the relevant participants; cash-only notices are visible only to the current officer.
+
+Run `node --env-file=.env.budget-test scripts/cash-processing-smoke.cjs` against a matching isolated local production server. Local external-receipt tests require the explicit test-only Resend preloader and send no real email. With a remote URL argument, the test skips email handover entirely. Coverage includes one/two-stage switching, retained pending stages, owner/admin/approver denial, payout sheets, currency totals, collection ordering, reassignment revocation and exactly-once receipt expenses.
 
 ## Organization workspace, activity and release notes
 
@@ -118,10 +122,18 @@ Validation: `scripts/password-reset-smoke.cjs` uses the explicit local fake Rese
 
 ### External budget portals
 
-The assigned first reviewer can open **Private → External budgets** and create a shareable link. If no reviewer has been assigned, the owner is the default first reviewer; a separate final approver must be configured. Each link expires exactly seven days after creation and can be closed early. The owner can close links but cannot create one while someone else is the first reviewer.
+The assigned first reviewer can open **Private → External budgets** and create a shareable link. If no reviewer has been assigned, the owner is the default first reviewer; two-stage mode additionally requires a separate final approver. Each link expires exactly seven days after creation and can be closed early. The owner can close links but cannot create one while someone else is the first reviewer.
 
-Public applicants provide their name, email, department, expected date and up to 20 budget items with amounts and reasons. They do not become users or organization members. Applicant identity and email are unverified. Only the owner and assigned approvers can read submissions. Both approval stages, targeted notifications, approval counts and owner-managed reassignment apply. A final approver cannot decide a request using their own email. External approval is separate from member cash-receipt tracking and never creates an expense by itself.
+Public applicants provide their name, email, department, expected date and up to 20 budget items with amounts and reasons. They do not become users or organization members. Applicant identity and email are unverified. Only the owner and assigned approvers can read submissions. The configured one- or two-stage approval route, targeted notifications, approval counts and owner-managed reassignment apply. A final approver cannot decide a request using their own email. Final approval makes the application available to the cash officer; only recipient confirmation creates its expense.
 
-Link secrets are shown once and only hashes are stored. Server-side controls include fixed expiry, revocation, automatic closure after a reviewer change, strict validation, same-origin submission checks, retry idempotency, three submissions per email per link per hour, a 200-submission link cap, and at most five active links for the current reviewer. No applicant emails are sent by this flow.
+Link secrets are shown once and only hashes are stored. Server-side controls include fixed expiry, revocation, automatic closure after a reviewer change, strict validation, same-origin submission checks, retry idempotency, three submissions per email per link per hour, a 200-submission link cap, and at most five active links for the current reviewer. Submitting or approving an application sends no email. The later cash handover sends its private receipt-confirmation email.
 
 Run isolated external-flow checks with `node --env-file=.env.budget-test scripts/external-budgets-smoke.cjs http://localhost:3000` against a matching local server. The script creates and removes its own disposable fixtures and sends no email.
+
+## Password recovery without email
+
+In **Settings → Team**, an authenticated organization owner can select **Password reset link** beside a member, confirm, and copy a private link to share directly with that person. Owners can also create their own link while signed in. Another owner account cannot be recovered through this organization action. The public forgot-password page explains how to ask the owner; it never exposes recovery secrets to anonymous visitors.
+
+No email is sent for copied links. Links expire after 30 minutes, replace previous links, work once, and revoke previous sessions when the new password is saved. Only token hashes are stored; raw links appear once in memory and are never listed, cached, persisted in browser storage or included in notifications. Creating a link is rate-limited and creates an actor-attributed security notice for the requester and target. Share it privately only after verifying the intended member. A signed-out owner still needs their existing email recovery or another verified recovery channel.
+
+To reproduce the local cash email checks, set `TEAM_TEST_OUTBOX` to the same absolute temporary JSONL file path in both terminals. In the server terminal set dummy `RESEND_API_KEY=re_local_mock` and `RESEND_FROM_EMAIL=cash-test@example.invalid`, then run `node --env-file=.env.budget-test --require ./scripts/testing/resend-preload.cjs node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000`. This explicitly loaded adapter captures email locally. Run the cash smoke script from the other terminal. Never use this adapter in production. Run `node --env-file=.env.budget-test scripts/member-reset-link-smoke.cjs` for copied-link authorization and password/session checks, and `node scripts/private-cache-smoke.cjs` for cache isolation and invalidation.
