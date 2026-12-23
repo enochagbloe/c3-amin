@@ -374,7 +374,7 @@ async function actor(user) {
     ).code,
     200,
   );
-  // Stage changes apply to new requests and never waive a recorded first approval.
+  // The selected mode applies to pending requests, which require a fresh master decision.
   await configure({
     reviewerId: users[1].id,
     pastorId: users[2].id,
@@ -397,17 +397,34 @@ async function actor(user) {
     cashOfficerId: users[6].id,
     twoStageApproval: false,
   });
-  assert.equal(
-    (await requester(requests + "/" + two.id)).data.status,
-    "PENDING_SECOND",
-  );
+  const rerouted = (await requester(requests + "/" + two.id)).data;
+  assert.equal(rerouted.status, "PENDING_MAIN");
+  assert.equal(rerouted.approvalStages, 1);
+  assert.equal(rerouted.secondApproverId, null);
   assert.equal(
     (
       await head(requests + "/" + two.id + "/decision", "POST", {
         decision: "APPROVED",
       })
+    ).code,
+    404,
+  );
+  assert.equal(
+    (
+      await master(requests + "/" + two.id + "/decision", "POST", {
+        decision: "APPROVED",
+      })
     ).data.status,
     "APPROVED",
+  );
+  const revisedBatch = await replacement(cash, "POST", {
+    items: [{ kind: "member", id: two.id }],
+  });
+  assert.equal(revisedBatch.code, 201);
+  assert.equal(
+    (await replacement(cash + "/batches/" + revisedBatch.data.id)).data.items[0]
+      .approvalEvidence.approvals.length,
+    1,
   );
   const later = await create(requester, "One stage again");
   assert.equal(later.approvalStages, 1);
@@ -484,7 +501,11 @@ async function actor(user) {
       "Local server must use the explicit mail mock",
     );
     const messages = fs
-      .readFileSync((process.env.TEAM_TEST_OUTBOX || path.resolve("../work/cash-receipt-outbox.jsonl")), "utf8")
+      .readFileSync(
+        process.env.TEAM_TEST_OUTBOX ||
+          path.resolve("../work/cash-receipt-outbox.jsonl"),
+        "utf8",
+      )
       .trim()
       .split(/\r?\n/)
       .filter(Boolean)
@@ -540,7 +561,7 @@ async function actor(user) {
     );
   }
   console.log(
-    "PASS: one/two-stage approvals, immutable pending stages, self-approval denial, officer-only cash and print access, mixed-currency bank sheets, unique payout assignment, bank collection, per-recipient handover, role revocation, recipient-only exactly-once expenses and " +
+    "PASS: one/two-stage approvals, pending-mode changes with fresh decisions, self-approval denial, officer-only cash and print access, mixed-currency bank sheets, unique payout assignment, bank collection, per-recipient handover, role revocation, recipient-only exactly-once expenses and " +
       (remote
         ? "external approval/bank processing (no email sent)."
         : "mocked private external receipt email and confirmation (no real email sent)."),

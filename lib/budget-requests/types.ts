@@ -39,7 +39,6 @@ export type BudgetRequest = {
 export type ApprovalOptions = {
   userId: string;
   approvalStages:number;
-  pendingTwoStage:number;
   cashOfficer:Person|null;
   isOwner: boolean;
   reviewer: Person | null;

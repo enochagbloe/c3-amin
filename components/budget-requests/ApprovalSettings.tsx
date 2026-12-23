@@ -52,8 +52,7 @@ export default function ApprovalSettings({
         method: "PUT",
         body: JSON.stringify({
           reviewerId,
-          pastorId:
-            twoStage || options?.pendingTwoStage ? pastorId || null : null,
+          pastorId: twoStage ? pastorId || null : null,
           cashOfficerId: cashOfficerId || null,
           twoStageApproval: twoStage,
         }),
@@ -103,8 +102,8 @@ export default function ApprovalSettings({
                 </Label>
                 <p className="text-sm text-muted-foreground">
                   {twoStage
-                    ? "Two different people approve each new request."
-                    : "One master approver gives the final go-ahead on new requests."}
+                    ? "Two different people approve each request."
+                    : "One master approver gives the final go-ahead."}
                 </p>
               </div>
               <Switch
@@ -125,12 +124,10 @@ export default function ApprovalSettings({
                 },
                 {
                   id: "second-approver",
-                  label: twoStage
-                    ? "Second / final approver"
-                    : "Second approver for existing requests",
+                  label: "Second / final approver",
                   value: pastorId,
                   change: setPastorId,
-                  show: twoStage || Boolean(options.pendingTwoStage),
+                  show: twoStage,
                 },
                 {
                   id: "cash-officer",
@@ -167,9 +164,10 @@ export default function ApprovalSettings({
               over funds. Requesters confirm their own receipts.
             </p>
             <p className="text-sm text-muted-foreground">
-              The stage switch applies to new requests. Existing requests keep
-              their required approvals; assignment changes reroute unfinished
-              stages. Final approval of your own request is blocked.
+              Saving applies this approval mode to new and pending requests.
+              When the mode changes, pending requests return to the master or
+              first approver for a fresh decision. Completed requests keep their
+              history. Final approval of your own request is blocked.
             </p>
             {!cashOfficerId && (
               <p className="text-sm">
@@ -185,8 +183,7 @@ export default function ApprovalSettings({
                 Boolean(
                   cashOfficerId &&
                   (cashOfficerId === reviewerId ||
-                    ((twoStage || Boolean(options.pendingTwoStage)) &&
-                      cashOfficerId === pastorId)),
+                    (twoStage && cashOfficerId === pastorId)),
                 )
               }
               onClick={() => void save()}

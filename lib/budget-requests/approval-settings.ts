@@ -37,24 +37,7 @@ export async function requestOptions(context: RequestContext) {
         select: { userId: true },
       })
     : [];
-  const pendingTwoStage = context.isOwner
-    ? (await prisma.budgetRequest.count({
-        where: {
-          organizationId: context.organizationId,
-          approvalStages: 2,
-          status: { in: ["PENDING_MAIN", "PENDING_SECOND"] },
-        },
-      })) +
-      (await prisma.externalBudgetApplication.count({
-        where: {
-          organizationId: context.organizationId,
-          approvalStages: 2,
-          status: { in: ["PENDING_MAIN", "PENDING_SECOND"] },
-        },
-      }))
-    : 0;
   return {
-    pendingTwoStage,
     userId: context.userId,
     isOwner: context.isOwner,
     approvalStages: org.approvalStages,
@@ -94,7 +77,11 @@ export async function updateApprovalSettings(
             ? 2
             : 1;
       const pastorId =
-        data.pastorId === undefined ? org.budgetPastorId : data.pastorId;
+        stages === 2
+          ? data.pastorId === undefined
+            ? org.budgetPastorId
+            : data.pastorId
+          : null;
       const cashOfficerId =
         data.cashOfficerId === undefined
           ? org.budgetCashOfficerId
@@ -139,65 +126,25 @@ export async function updateApprovalSettings(
         },
       });
       if (
-        pending.some(
-          (r) => r.approvalStages === 2 && !pastorId && !r.secondApproverId,
-        )
-      )
-        throw new RequestError(
-          400,
-          "Pending two-stage requests still need a second approver",
-        );
-      if (
-        pending.some(
-          (r) =>
-            r.status === "PENDING_MAIN" &&
-            r.approvalStages === 2 &&
-            (pastorId ?? r.secondApproverId) === data.reviewerId,
-        )
-      )
-        throw new RequestError(
-          400,
-          "Choose a different second approver for existing two-stage requests",
-        );
-      if (
+        stages === 2 &&
         pending.some(
           (r) =>
             r.approvalStages === 2 &&
-            cashOfficerId &&
-            (pastorId ?? r.secondApproverId) === cashOfficerId,
+            r.status === "PENDING_SECOND" &&
+            r.mainApproverId === pastorId,
         )
       )
         throw new RequestError(
           400,
-          "The cash officer cannot be the remaining approver on a pending request",
+          "Choose a final approver who did not already give the first approval on pending requests",
         );
-      if (
-        pending.some(
-          (r) => r.status === "PENDING_SECOND" && r.mainApproverId === pastorId,
-        )
-      )
-        throw new RequestError(
-          400,
-          "A pending request needs a final approver who did not give its first approval",
-        );
-      if (
-        cashOfficerId &&
-        (await tx.externalBudgetApplication.findFirst({
-          where: {
-            organizationId: context.organizationId,
-            approvalStages: 2,
-            status: { in: ["PENDING_MAIN", "PENDING_SECOND"] },
-            finalApproverId: pastorId ?? cashOfficerId,
-          },
-          select: { id: true },
-        })) &&
-        !pastorId
-      )
-        throw new RequestError(
-          400,
-          "Select a separate final approver for pending external requests before assigning this cash officer",
-        );
-      await rerouteExternalBudgets(tx, context, data.reviewerId, pastorId);
+      await rerouteExternalBudgets(
+        tx,
+        context,
+        data.reviewerId,
+        pastorId,
+        stages,
+      );
       await tx.organization.update({
         where: { id: context.organizationId },
         data: {
@@ -208,31 +155,35 @@ export async function updateApprovalSettings(
         },
       });
       for (const request of pending) {
+        const modeChanged = request.approvalStages !== stages;
+        const status = modeChanged ? "PENDING_MAIN" : request.status;
         const main =
-          request.status === "PENDING_MAIN"
-            ? data.reviewerId
-            : request.mainApproverId;
-        const second =
-          request.approvalStages === 2
-            ? (pastorId ?? request.secondApproverId)
-            : null;
+          status === "PENDING_MAIN" ? data.reviewerId : request.mainApproverId;
+        const second = stages === 2 ? pastorId : null;
         if (
+          !modeChanged &&
           main === request.mainApproverId &&
           second === request.secondApproverId
         )
           continue;
         await tx.budgetRequest.update({
           where: { id: request.id },
-          data: { mainApproverId: main, secondApproverId: second },
+          data: {
+            approvalStages: stages,
+            status,
+            mainApproverId: main,
+            secondApproverId: second,
+          },
         });
         await tx.budgetRequestEvent.create({
           data: {
             requestId: request.id,
             actorId: context.userId,
-            stage: request.status === "PENDING_MAIN" ? "MAIN" : "SECOND",
+            stage: status === "PENDING_MAIN" ? "MAIN" : "SECOND",
             action: "REASSIGNED",
-            comment:
-              "Owner updated the approval assignments; the request's required number of approval stages is unchanged.",
+            comment: modeChanged
+              ? `Owner changed the approval mode to ${stages} stage(s). Pending request returned for a fresh decision; prior decisions remain in history.`
+              : "Owner updated the approval assignments.",
           },
         });
         await notifyBudget(tx, {
@@ -241,7 +192,7 @@ export async function updateApprovalSettings(
           actorId: context.userId,
           recipients: [
             request.requesterId,
-            request.status === "PENDING_MAIN" ? main : second,
+            status === "PENDING_MAIN" ? main : second,
           ],
           title: "Budget approval route updated",
           message: request.title,
@@ -256,7 +207,7 @@ export async function updateApprovalSettings(
           ...(stages === 2 ? [pastorId] : []),
         ],
         title: "Approval assignments changed",
-        message: `New requests require ${stages} approval stage${stages === 2 ? "s" : ""}.`,
+        message: `New and pending requests require ${stages} approval stage${stages === 2 ? "s" : ""}.`,
         href: `/org/${context.organizationId}/settings?tab=organization`,
       });
       if (cashOfficerId && cashOfficerId !== org.budgetCashOfficerId)
