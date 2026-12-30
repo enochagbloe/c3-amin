@@ -1,3 +1,5 @@
+import { paymentReportSchema } from "@/lib/expense-reports/validation";
+import { savePaymentReport } from "@/lib/expense-reports/payment-details";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/lib/generated/prisma";
 import { z } from "zod";
@@ -13,8 +15,11 @@ export async function recordCash(
   input: unknown,
 ) {
   z.string().uuid().parse(requestId);
-  const { action } = z
-    .object({ action: z.enum(["HAND_OVER", "CONFIRM_RECEIPT"]) })
+  const { action, report } = z
+    .object({
+      action: z.enum(["HAND_OVER", "CONFIRM_RECEIPT"]),
+      report: paymentReportSchema.optional(),
+    })
     .strict()
     .parse(input);
   return prisma.$transaction(
@@ -50,6 +55,16 @@ export async function recordCash(
           "This cash step is not available. Refresh the request",
         );
       const now = new Date();
+      if (!confirming && report)
+        await savePaymentReport(
+          tx,
+          context,
+          "member",
+          requestId,
+          request.amount.toFixed(2),
+          report,
+        );
+
       if (
         (
           await tx.budgetRequest.updateMany({

@@ -13,7 +13,14 @@ export async function organizationAccess(organizationId: string) {
       where: { userId_organizationId: { userId, organizationId } },
       include: {
         organization: {
-          select: { name: true, budgetReviewerId: true, budgetPastorId: true, budgetCashOfficerId: true },
+          select: {
+            name: true,
+            budgetReviewerId: true,
+            budgetPastorId: true,
+            budgetCashOfficerId: true,
+            reportMasterAccess: true,
+            reportCashierAccess: true,
+          },
         },
       },
     }),
@@ -37,7 +44,16 @@ export async function organizationAccess(organizationId: string) {
         },
         select: { id: true },
       });
-  const externalAssignment = assigned || priorAssignment ? null : await prisma.externalBudgetApplication.findFirst({where:{organizationId,OR:[{reviewerId:userId},{finalApproverId:userId}]},select:{id:true}});
+  const externalAssignment =
+    assigned || priorAssignment
+      ? null
+      : await prisma.externalBudgetApplication.findFirst({
+          where: {
+            organizationId,
+            OR: [{ reviewerId: userId }, { finalApproverId: userId }],
+          },
+          select: { id: true },
+        });
   return {
     organizationId,
     userId,
@@ -48,8 +64,18 @@ export async function organizationAccess(organizationId: string) {
     isOwner,
     canManageCash: membership.organization.budgetCashOfficerId === userId,
     canFinance: isOwner || membership.role === "ADMIN",
+    canExportPaidExpenses:
+      isOwner ||
+      (membership.organization.reportMasterAccess &&
+        membership.organization.budgetReviewerId === userId) ||
+      (membership.organization.reportCashierAccess &&
+        membership.organization.budgetCashOfficerId === userId),
     canManageTeam: isOwner,
-    canReviewBudgets: isOwner || assigned || Boolean(priorAssignment) || Boolean(externalAssignment),
+    canReviewBudgets:
+      isOwner ||
+      assigned ||
+      Boolean(priorAssignment) ||
+      Boolean(externalAssignment),
   };
 }
 export type OrganizationAccess = Awaited<ReturnType<typeof organizationAccess>>;

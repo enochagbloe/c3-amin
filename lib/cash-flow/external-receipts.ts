@@ -1,3 +1,5 @@
+import { paymentReportSchema } from "@/lib/expense-reports/validation";
+import { savePaymentReport } from "@/lib/expense-reports/payment-details";
 import { createHash, randomBytes } from "node:crypto";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/lib/generated/prisma";
@@ -108,13 +110,38 @@ export async function externalCashAction(
   input: unknown,
 ) {
   z.string().uuid().parse(id);
-  const { action } = z
-    .object({ action: z.enum(["HAND_OVER", "SEND_CONFIRMATION"]) })
+  const { action, report } = z
+    .object({
+      action: z.enum(["HAND_OVER", "SEND_CONFIRMATION"]),
+      report: paymentReportSchema.optional(),
+    })
     .strict()
     .parse(input);
   if (action === "HAND_OVER")
     await prisma.$transaction(async (tx) => {
       await assertCashOfficer(tx, context);
+      if (report) {
+        const source = await tx.externalBudgetApplication.findFirst({
+          where: {
+            id,
+            organizationId: context.organizationId,
+            status: "APPROVED",
+            cashStatus: "WITH_REVIEWER",
+          },
+          select: { amount: true },
+        });
+        if (!source)
+          throw new RequestError(409, "Record bank collection before handover");
+        await savePaymentReport(
+          tx,
+          context,
+          "external",
+          id,
+          source.amount.toFixed(2),
+          report,
+        );
+      }
+
       const changed = await tx.externalBudgetApplication.updateMany({
         where: {
           id,

@@ -1,11 +1,12 @@
 "use client";
+import RecordPaymentDialog from "@/components/expense-reports/RecordPaymentDialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useOrganizationAccess } from "@/components/organizations/OrganizationAccessProvider";
 import { useBudgetActivity } from "@/components/budget-requests/useBudgetActivity";
-import { budgetApi, budgetEndpoint } from "@/lib/budget-requests/client";
+import { budgetApi } from "@/lib/budget-requests/client";
 import {
   budgetAmount,
   cashLabels,
@@ -62,37 +63,21 @@ export default function CashWorkspace() {
       setBusy(false);
     }
   }
-  async function hand(row: Row, resend = false) {
-    if (
-      !resend &&
-      !window.confirm(
-        `Confirm you have actually handed the full ${budgetAmount(row.amount, row.currency)} to ${row.name}.`,
-      )
-    )
-      return;
+  async function hand(row: Row) {
     setBusy(true);
     setIssue("");
     try {
-      if (row.kind === "member")
-        await budgetApi(
-          `${budgetEndpoint(access.organizationId)}/${row.id}/cash`,
-          { method: "POST", body: JSON.stringify({ action: "HAND_OVER" }) },
+      const result = await budgetApi<{ emailSent: boolean }>(
+        `${endpoint}/external/${row.id}`,
+        {
+          method: "POST",
+          body: JSON.stringify({ action: "SEND_CONFIRMATION" }),
+        },
+      );
+      if (!result.emailSent)
+        setIssue(
+          "The confirmation email was not sent. Ask the owner to configure a working Resend sender, then retry.",
         );
-      else {
-        const result = await budgetApi<{ emailSent: boolean }>(
-          `${endpoint}/external/${row.id}`,
-          {
-            method: "POST",
-            body: JSON.stringify({
-              action: resend ? "SEND_CONFIRMATION" : "HAND_OVER",
-            }),
-          },
-        );
-        if (!result.emailSent)
-          setIssue(
-            "Handover is recorded, but the confirmation email was not sent. The owner must configure a working Resend sender; then resend confirmation. No receipt or expense has been recorded yet.",
-          );
-      }
       void refresh();
     } catch (error) {
       setIssue((error as Error).message);
@@ -210,14 +195,15 @@ export default function CashWorkspace() {
                             </Link>
                           )}
                           {row.cashStatus === "WITH_REVIEWER" && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() => void hand(row)}
-                            >
-                              Record handover
-                            </Button>
+                            <RecordPaymentDialog
+                              organizationId={access.organizationId}
+                              id={row.id}
+                              kind={row.kind}
+                              name={row.name}
+                              amount={row.amount}
+                              currency={row.currency}
+                              onComplete={() => void refresh()}
+                            />
                           )}
                           {row.kind === "external" &&
                             row.cashStatus === "AWAITING_RECEIPT" && (
@@ -225,7 +211,7 @@ export default function CashWorkspace() {
                                 size="sm"
                                 variant="outline"
                                 disabled={busy}
-                                onClick={() => void hand(row, true)}
+                                onClick={() => void hand(row)}
                               >
                                 Resend confirmation email
                               </Button>

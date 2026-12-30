@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Separator } from "@/components/ui/separator";
 import { budgetApi } from "@/lib/budget-requests/client";
+import ReportAccessSettings from "@/components/expense-reports/ReportAccessSettings";
 import ApprovalSettings from "@/components/budget-requests/ApprovalSettings";
 const OrgSettingsPage = () => {
   const params = useParams();
@@ -122,6 +123,7 @@ const OrgSettingsPage = () => {
         </div>
 
         <ApprovalSettings organizationId={orgId} />
+        <ReportAccessSettings organizationId={orgId} />
         {/* General Settings */}
         <Card className="mb-6">
           <CardHeader>

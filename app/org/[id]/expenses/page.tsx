@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
+import PaidExpenseReport from "@/components/expense-reports/PaidExpenseReport";
+import { useOrganizationAccess } from "@/components/organizations/OrganizationAccessProvider";
 import { expenseTotals } from "@/lib/budget-requests/expense-totals";
 import * as React from "react";
 import { useParams } from "next/navigation";
@@ -13,6 +15,7 @@ import { DollarSign, TrendingDown, Clock, CheckCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { createBudgetExpense } from "@/lib/actions/budgetTracker.action";
 const OrgExpensesPage = () => {
+    const access = useOrganizationAccess();
     const params = useParams();
     const orgId = params.id as string;
     const [open, setOpen] = React.useState(false);
@@ -27,6 +30,7 @@ const OrgExpensesPage = () => {
     });
     // Fetch org expenses
     React.useEffect(() => {
+        if(!access.canFinance){setIsFetching(false);return;}
         setIsFetching(true);
         const fetchData = async () => {
             try {
@@ -52,7 +56,7 @@ const OrgExpensesPage = () => {
         const interval = window.setInterval(fetchData, 30000);
         window.addEventListener("focus", fetchData);
         return () => { window.clearInterval(interval); window.removeEventListener("focus", fetchData); };
-    }, [orgId]);
+    }, [orgId,access.canFinance]);
     const handleSubmit = async (formData: any) => {
         setIsLoading(true);
         try {
@@ -108,6 +112,7 @@ const OrgExpensesPage = () => {
             color: "text-red-600 dark:text-red-400",
         },
     ];
+    if(!access.canFinance) return <main className="p-6"><h1 className="mb-6 text-3xl font-bold">Paid expense reports</h1><PaidExpenseReport organizationId={orgId}/></main>;
     if (isFetching) {
         return (<div className="flex items-center justify-center h-screen">
         <Loading />
@@ -122,6 +127,7 @@ const OrgExpensesPage = () => {
           </p>
         </div>
 
+        {access.canExportPaidExpenses && <PaidExpenseReport organizationId={orgId}/>}
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           {statCards.map((stat) => (<div key={stat.title}>

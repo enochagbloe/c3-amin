@@ -169,6 +169,9 @@ enum FieldType {
 }
 
 model Organization {
+  reportMasterAccess  Boolean                     @default(true)
+  reportCashierAccess Boolean                     @default(true)
+  cashReportDetails   CashReportDetails[]
   approvalStages      Int                         @default(1)
   budgetCashOfficerId String?
   payoutBatches       PayoutBatch[]
@@ -228,6 +231,7 @@ enum BudgetRequestAction {
 }
 
 model BudgetRequest {
+  reportDetails      CashReportDetails?
   approvalStages     Int                  @default(2)
   payoutItem         PayoutItem?
   recentVisits       OrganizationRecent[]
@@ -429,6 +433,7 @@ model ExternalBudgetLink {
 }
 
 model ExternalBudgetApplication {
+  reportDetails      CashReportDetails?
   approvalStages     Int                   @default(2)
   cashStatus         CashStatus            @default(NOT_RELEASED)
   collectedAt        DateTime?
@@ -506,4 +511,23 @@ model PayoutItem {
   amount                Decimal                    @db.Decimal(14, 2)
   currency              String
   approvalEvidence      Json
+}
+
+model CashReportDetails {
+  id                    String                     @id @default(uuid())
+  organizationId        String
+  organization          Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requestId             String?                    @unique
+  request               BudgetRequest?             @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  externalApplicationId String?                    @unique
+  externalApplication   ExternalBudgetApplication? @relation(fields: [externalApplicationId], references: [id], onDelete: Cascade)
+  pcv                   String                     @default("")
+  code                  String                     @default("")
+  comments              String                     @default("")
+  allocations           Json
+  recordedById          String
+  recordedByName        String
+  updatedAt             DateTime                   @updatedAt
+
+  @@index([organizationId])
 }

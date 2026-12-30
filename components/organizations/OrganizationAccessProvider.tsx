@@ -10,7 +10,7 @@ export function OrganizationAccessProvider({
   access: OrganizationAccess;
   children: React.ReactNode;
 }) {
-  useLayoutEffect(() => { setPrivateCacheScope(`${access.userId}:${access.organizationId}:${access.role}:${access.canReviewBudgets}:${access.canManageCash}`); }, [access.userId,access.organizationId,access.role,access.canReviewBudgets,access.canManageCash]);
+  useLayoutEffect(() => { setPrivateCacheScope(`${access.userId}:${access.organizationId}:${access.role}:${access.canReviewBudgets}:${access.canManageCash}:${access.canExportPaidExpenses}`); }, [access.userId,access.organizationId,access.role,access.canReviewBudgets,access.canManageCash,access.canExportPaidExpenses]);
   return <Context.Provider value={access}>{children}</Context.Provider>;
 }
 export function useOptionalOrganizationAccess() { return useContext(Context); }
