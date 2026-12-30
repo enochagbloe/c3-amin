@@ -1,6 +1,6 @@
 "use client";
-import { createContext, useContext, useLayoutEffect } from "react";
-import { setPrivateCacheScope } from "@/lib/client/private-cache";
+import { createContext, Fragment, useContext, useLayoutEffect } from "react";
+import { getPrivateCacheScope, setPrivateCacheScope } from "@/lib/client/private-cache";
 import type { OrganizationAccess } from "@/lib/organizations/access";
 const Context = createContext<OrganizationAccess | null>(null);
 export function OrganizationAccessProvider({
@@ -10,8 +10,16 @@ export function OrganizationAccessProvider({
   access: OrganizationAccess;
   children: React.ReactNode;
 }) {
-  useLayoutEffect(() => { setPrivateCacheScope(`${access.userId}:${access.organizationId}:${access.role}:${access.canReviewBudgets}:${access.canManageCash}:${access.canExportPaidExpenses}`); }, [access.userId,access.organizationId,access.role,access.canReviewBudgets,access.canManageCash,access.canExportPaidExpenses]);
-  return <Context.Provider value={access}>{children}</Context.Provider>;
+  const scope = `${access.userId}:${access.organizationId}:${access.role}:${access.canReviewBudgets}:${access.canManageCash}:${access.canExportPaidExpenses}`;
+  useLayoutEffect(() => {
+    setPrivateCacheScope(scope);
+    return () => {
+      if (getPrivateCacheScope() === scope) setPrivateCacheScope("");
+    };
+  }, [scope]);
+  // A different workspace must never inherit drafts, panels or loaded rows.
+  // Keep ordinary navigation within the same workspace mounted.
+  return <Context.Provider value={access}><Fragment key={scope}>{children}</Fragment></Context.Provider>;
 }
 export function useOptionalOrganizationAccess() { return useContext(Context); }
 export function useOrganizationAccess() {

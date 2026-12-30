@@ -20,7 +20,7 @@ export default async function OrgLayout({
     notFound();
   }
   return (
-    <OrganizationAccessProvider access={access}><MemberProfileProvider>
+    <OrganizationAccessProvider key={`${access.userId}:${access.organizationId}`} access={access}><MemberProfileProvider>
       <main className="relative flex h-svh overflow-hidden">
           <OrgSidebar orgName={access.organizationName} />
           <div className="flex h-svh min-w-0 flex-1 flex-col">

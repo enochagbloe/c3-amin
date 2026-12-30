@@ -48,7 +48,8 @@ export async function PUT(
   try {
     const { id } = await params;
     const body = await request.json();
-    const result = await updateOrganization({ id, ...body });
+    // The URL selects the organization, never a caller-supplied body ID.
+    const result = await updateOrganization({ ...body, id });
 
     if (!result.success) {
       return NextResponse.json(result, { status: 400 });

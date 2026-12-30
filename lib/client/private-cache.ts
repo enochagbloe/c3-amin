@@ -2,6 +2,7 @@
 type Entry = { value?: unknown; at: number; promise?: Promise<unknown> };
 const entries = new Map<string, Entry>();
 let scope = "", revision = 0;
+export function getPrivateCacheScope() { return scope; }
 export function setPrivateCacheScope(next: string) { if (scope !== next) { clearPrivateCache(); scope = next; } }
 export function clearPrivateCache() { entries.clear(); revision++; }
 export function peekPrivateCache<T>(url: string, expectedScope?: string): T | null { if(expectedScope !== undefined && expectedScope !== scope) return null; const item = entries.get(scope + ":" + url); return item?.value !== undefined && Date.now() - item.at < 30000 ? item.value as T : null; }
