@@ -1,5 +1,4 @@
 "use client";
-
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -12,189 +11,223 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { budgetApi, budgetEndpoint } from "@/lib/budget-requests/client";
-import type {
-  ApprovalOptions,
-  BudgetRequest,
+import {
+  budgetAmount,
+  type ApprovalOptions,
+  type BudgetRequest,
 } from "@/lib/budget-requests/types";
 import { requestSchema } from "@/lib/budget-requests/validation";
-import { toast } from "sonner";
-
+import {
+  readBudgetItems,
+  itemTotal,
+  budgetItemSchema,
+  type BudgetItem,
+} from "@/lib/budget-requests/items";
+import RequestItemsEditor from "./RequestItemsEditor";
 export default function RequestForm({
   organizationId,
+  initialRequest,
 }: {
   organizationId: string;
+  initialRequest?: BudgetRequest;
 }) {
-  const router = useRouter();
-  const [options, setOptions] = useState<ApprovalOptions | null>(null);
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [currency, setCurrency] = useState("USD");
+  const router = useRouter(),
+    [options, setOptions] = useState<ApprovalOptions | null>(null),
+    [error, setError] = useState(""),
+    [saving, setSaving] = useState(false);
+  const [title, setTitle] = useState(initialRequest?.title ?? ""),
+    [description, setDescription] = useState(initialRequest?.description ?? ""),
+    [currency, setCurrency] = useState(initialRequest?.currency ?? "GHS"),
+    [neededBy, setNeededBy] = useState(
+      initialRequest?.neededBy?.slice(0, 10) ?? "",
+    );
+  const [items, setItems] = useState<BudgetItem[]>(() => {
+    const existing = readBudgetItems(initialRequest?.items);
+    return existing.length
+      ? existing
+      : [
+          {
+            id: crypto.randomUUID(),
+            title: initialRequest?.title ?? "",
+            description:
+              initialRequest?.description &&
+              initialRequest.description.length <= 2000
+                ? initialRequest.description
+                : (initialRequest?.title ?? ""),
+            amount: initialRequest?.amount ?? "",
+          },
+        ];
+  });
   useEffect(() => {
     const controller = new AbortController();
-    budgetApi<ApprovalOptions>(`${budgetEndpoint(organizationId)}/options`, {
-      signal: controller.signal,
-    })
+    budgetApi<ApprovalOptions>(
+      `${budgetEndpoint(organizationId)}/options`,
+      { signal: controller.signal },
+      { fresh: true },
+    )
       .then(setOptions)
-      .catch((error) => {
-        if (error.name !== "AbortError") setError(error.message);
+      .catch((e) => {
+        if (e.name !== "AbortError") setError(e.message);
       });
     return () => controller.abort();
   }, [organizationId]);
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
+  const validAmounts = items.every(
+      (item) => budgetItemSchema.shape.amount.safeParse(item.amount).success,
+    ),
+    total = validAmounts ? itemTotal(items) : null;
+  async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError("");
-    const form = new FormData(event.currentTarget);
     const parsed = requestSchema.safeParse({
-      title: form.get("title"),
-      description: form.get("description"),
-      amount: form.get("amount"),
+      title,
+      description,
       currency,
-      neededBy: form.get("neededBy") || undefined,
+      neededBy: neededBy || undefined,
+      items,
     });
     if (!parsed.success) {
-      setError(parsed.error.issues.map((issue) => issue.message).join(". "));
+      setError(parsed.error.issues[0]?.message ?? "Check every budget item");
       return;
     }
     setSaving(true);
     try {
       const request = await budgetApi<BudgetRequest>(
-        budgetEndpoint(organizationId),
-        { method: "POST", body: JSON.stringify(parsed.data) },
+        budgetEndpoint(organizationId) +
+          (initialRequest ? `/${initialRequest.id}` : ""),
+        {
+          method: initialRequest ? "PATCH" : "POST",
+          body: JSON.stringify({
+            ...parsed.data,
+            ...(initialRequest ? { revision: initialRequest.revision } : {}),
+          }),
+        },
       );
-      toast.success("Budget request sent to your designated reviewer");
-      window.dispatchEvent(new Event("budget-activity"));
       router.push(`/org/${organizationId}/budget-requests/${request.id}`);
-    } catch (error) {
-      setError((error as Error).message);
+    } catch (e) {
+      setError((e as Error).message);
     } finally {
       setSaving(false);
     }
   }
-  const ready = Boolean(options?.reviewer);
   return (
-    <Card className="max-w-3xl">
+    <Card className="max-w-4xl">
       <CardHeader>
-        <CardTitle>Request a budget</CardTitle>
+        <CardTitle>
+          {initialRequest ? "Edit budget request" : "Request a budget"}
+        </CardTitle>
         <CardDescription>
-          Explain what your church activity needs and submit it for review.
+          {initialRequest
+            ? "Add, remove or change items. Saving sends the updated list for fresh approval."
+            : "Prepare your complete list and submit it for approval once."}
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={submit} className="space-y-5">
+        <form onSubmit={submit} className="space-y-6">
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
           )}
-          <div className="rounded-lg border bg-muted/40 p-4 text-sm">
-            <p className="font-medium">Your approval route</p>
-            <p className="mt-1 text-muted-foreground">
-              {options
-                ? options.approvalStages === 1 ? `${options.reviewer?.name ?? "Approver not assigned"} · Master approval` : `${options.reviewer?.name ?? "Reviewer not assigned"} → ${options.pastor?.name ?? "Final approver not assigned"}`
-                : "Loading…"}
-            </p>
-            {options?.approvalStages === 2 && !options.pastor && (
-              <p className="mt-2">
-                You can submit now. The owner must assign a final pastor in{" "}
-                {options.isOwner ? (
-                  <Link
-                    className="underline"
-                    href={`/org/${organizationId}/settings?tab=organization`}
-                  >
-                    organization settings
-                  </Link>
-                ) : (
-                  "organization settings"
-                )}{" "}
-                before final approval.
-              </p>
-            )}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="title">Budget title</Label>
+          <p className="bg-muted/30 p-4 text-sm">
+            {options
+              ? options.approvalStages === 1
+                ? `Master approval: ${options.reviewer?.name ?? "Not assigned"}`
+                : `Approval: ${options.reviewer?.name ?? "Not assigned"} → ${options.pastor?.name ?? "Not assigned"}`
+              : "Loading approval route…"}
+          </p>
+          <div>
+            <Label htmlFor="request-title">Request title</Label>
             <Input
-              id="title"
-              name="title"
-              placeholder="e.g. Youth outreach supplies"
+              id="request-title"
+              value={title}
+              required
               minLength={3}
               maxLength={150}
-              required
+              disabled={saving}
+              placeholder="e.g. Weekly youth ministry budget"
+              onChange={(e) => setTitle(e.target.value)}
             />
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="amount">Amount requested</Label>
-              <Input
-                id="amount"
-                name="amount"
-                type="number"
-                min="0.01"
-                max="999999999999.99"
-                step="0.01"
-                placeholder="0.00"
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="currency">Currency</Label>
-              <Select value={currency} onValueChange={setCurrency}>
-                <SelectTrigger id="currency" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {["USD", "GHS", "GBP", "EUR"].map((value) => (
-                    <SelectItem key={value} value={value}>
-                      {value}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="description">Purpose and breakdown</Label>
+          <div>
+            <Label htmlFor="request-description">Overall purpose</Label>
             <Textarea
-              id="description"
-              name="description"
-              placeholder="What is the budget for? Include the items, costs and why they are needed."
-              rows={5}
+              id="request-description"
+              value={description}
+              required
               minLength={10}
               maxLength={5000}
-              required
+              disabled={saving}
+              rows={3}
+              onChange={(e) => setDescription(e.target.value)}
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="neededBy">
-              Needed by{" "}
-              <span className="text-muted-foreground">(optional)</span>
-            </Label>
-            <Input
-              id="neededBy"
-              name="neededBy"
-              type="date"
-              className="sm:max-w-xs"
-            />
+          <div className="flex flex-wrap gap-4">
+            <div>
+              <Label htmlFor="request-currency">Currency for this list</Label>
+              <select
+                id="request-currency"
+                value={currency}
+                disabled={saving}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="mt-1 block h-10 border bg-background px-3 text-sm"
+              >
+                {["GHS", "USD", "GBP", "EUR"].map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label htmlFor="request-needed">Needed by (optional)</Label>
+              <Input
+                id="request-needed"
+                type="date"
+                value={neededBy}
+                disabled={saving}
+                onChange={(e) => setNeededBy(e.target.value)}
+              />
+            </div>
           </div>
-          <p className="text-sm text-muted-foreground">
-            Private to you, the organization owner and designated approvers.
-            Other members cannot see your request.
+          <RequestItemsEditor
+            items={items}
+            onChange={setItems}
+            disabled={saving}
+          />
+          <p className="text-lg font-semibold">
+            Total:{" "}
+            {total
+              ? budgetAmount(total, currency)
+              : "Complete the item amounts"}
           </p>
-          <div className="flex flex-wrap gap-3">
-            <Button type="submit" disabled={saving || !ready}>
-              {saving ? "Sending…" : "Submit budget request"}
+          {initialRequest && (
+            <p className="text-sm text-muted-foreground">
+              Previous decisions remain in the audit history, but the edited
+              list needs approval again. Editing is locked once a payout sheet
+              is created or cash processing begins.
+            </p>
+          )}
+          <p className="text-sm text-muted-foreground">
+            Private to you, the owner and assigned approvers. The cashier sees
+            approved requests for payment.
+          </p>
+          <div className="flex gap-3">
+            <Button type="submit" disabled={saving || !options?.reviewer}>
+              {saving
+                ? "Saving…"
+                : initialRequest
+                  ? "Save changes and resubmit"
+                  : "Submit complete list"}
             </Button>
-            <Button asChild variant="outline">
-              <Link href={`/org/${organizationId}/budget-requests`}>
+            <Button type="button" asChild variant="outline">
+              <Link
+                href={
+                  initialRequest
+                    ? `/org/${organizationId}/budget-requests/${initialRequest.id}`
+                    : `/org/${organizationId}/budget-requests`
+                }
+              >
                 Cancel
               </Link>
             </Button>

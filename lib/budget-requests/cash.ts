@@ -107,6 +107,7 @@ export async function recordCash(
       await tx.budgetRequestEvent.create({
         data: {
           requestId,
+          revision: request.revision,
           actorId: context.userId,
           stage: "PAYMENT",
           action: confirming ? "RECEIPT_CONFIRMED" : "CASH_HANDED_OVER",

@@ -1,3 +1,4 @@
+import { budgetPurpose } from "@/lib/budget-requests/items";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/lib/generated/prisma";
 import type { RequestContext } from "@/lib/budget-requests/access";
@@ -41,6 +42,7 @@ export async function paidExpenseReport(
               id: true,
               title: true,
               description: true,
+              items: true,
               amount: true,
               currency: true,
               handedOverAt: true,
@@ -102,7 +104,7 @@ export async function paidExpenseReport(
           kind: "member" as const,
           id: r.id,
           name: r.payoutItem?.recipientName ?? r.requester.name,
-          purpose: r.description,
+          purpose: budgetPurpose(r.description, r.items, r.currency),
           title: r.title,
           amount: r.amount.toFixed(2),
           currency: r.currency,

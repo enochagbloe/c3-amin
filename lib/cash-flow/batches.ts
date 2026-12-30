@@ -114,11 +114,15 @@ export async function createPayoutBatch(
               },
             },
           });
-          if (
-            !r ||
-            r.events.filter((e) => e.stage === "MAIN" || e.stage === "SECOND")
-              .length < r.approvalStages
-          )
+          const approvals =
+            r?.events
+              .filter(
+                (e) =>
+                  e.revision === r.revision &&
+                  (e.stage === "MAIN" || e.stage === "SECOND"),
+              )
+              .slice(-r.approvalStages) ?? [];
+          if (!r || approvals.length !== r.approvalStages)
             throw new RequestError(
               409,
               "Select fully approved requests that have not already been placed on a payout sheet",
@@ -131,8 +135,11 @@ export async function createPayoutBatch(
             currency: r.currency,
             approvalEvidence: {
               sourceId: r.id,
+              revision: r.revision,
+              items: r.items,
+              purpose: r.description,
               stages: r.approvalStages,
-              approvals: r.events.slice(-r.approvalStages).map((e) => ({
+              approvals: approvals.map((e) => ({
                 name: e.actor.name,
                 actorId: e.actorId,
                 stage: e.stage,

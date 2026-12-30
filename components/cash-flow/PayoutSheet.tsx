@@ -1,4 +1,5 @@
 "use client";
+import { readBudgetItems } from "@/lib/budget-requests/items";
 import Link from "next/link";
 import { useState } from "react";
 import { useOrganizationAccess } from "@/components/organizations/OrganizationAccessProvider";
@@ -20,6 +21,8 @@ type Item = {
   currency: string;
   approvalEvidence: {
     stages: number;
+    revision?: number;
+    items?: unknown;
     approvals: { name: string; stage: string; date: string }[];
   };
   request: { cashStatus: CashStatus } | null;
@@ -139,6 +142,20 @@ export default function PayoutSheet({ batchId }: { batchId: string }) {
                       <td className="p-2">
                         <p className="font-medium">{item.recipientName}</p>
                         <p>{item.title}</p>
+                        {readBudgetItems(item.approvalEvidence.items).length >
+                          0 && (
+                          <ul className="mt-2 space-y-1 text-xs">
+                            {readBudgetItems(item.approvalEvidence.items).map(
+                              (line, i) => (
+                                <li key={line.id ?? i}>
+                                  {line.title} ·{" "}
+                                  {budgetAmount(line.amount, item.currency)} ·{" "}
+                                  {line.description}
+                                </li>
+                              ),
+                            )}
+                          </ul>
+                        )}
                       </td>
                       <td className="whitespace-nowrap p-2">
                         {budgetAmount(item.amount, item.currency)}

@@ -37,7 +37,14 @@ export default function DecisionForm({
     try {
       const updated = await budgetApi<BudgetRequest>(
         `${budgetEndpoint(organizationId)}/${request.id}/decision`,
-        { method: "POST", body: JSON.stringify({ decision, comment }) },
+        {
+          method: "POST",
+          body: JSON.stringify({
+            decision,
+            comment,
+            revision: request.revision,
+          }),
+        },
       );
       onDecision(updated);
       window.dispatchEvent(new Event("budget-activity"));
@@ -95,7 +102,8 @@ export default function DecisionForm({
           <Button disabled={saving} onClick={() => decide("APPROVED")}>
             {saving
               ? "Recording decision…"
-              : request.status === "PENDING_MAIN" && request.approvalStages === 2
+              : request.status === "PENDING_MAIN" &&
+                  request.approvalStages === 2
                 ? "Approve and send to pastor"
                 : "Give final approval"}
           </Button>

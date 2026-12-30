@@ -178,6 +178,7 @@ export async function updateApprovalSettings(
         await tx.budgetRequestEvent.create({
           data: {
             requestId: request.id,
+            revision: request.revision,
             actorId: context.userId,
             stage: status === "PENDING_MAIN" ? "MAIN" : "SECOND",
             action: "REASSIGNED",

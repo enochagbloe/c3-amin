@@ -1,9 +1,13 @@
+import type { BudgetItem } from "./items";
 export type RequestStatus =
   "PENDING_MAIN" | "PENDING_SECOND" | "APPROVED" | "REJECTED";
 export type CashStatus = "NOT_RELEASED" | "WITH_REVIEWER" | "AWAITING_RECEIPT" | "RECEIVED";
 export const cashLabels: Record<CashStatus, string> = { NOT_RELEASED: "Awaiting cash collection", WITH_REVIEWER: "Cash collected by cash officer", AWAITING_RECEIPT: "Awaiting requester confirmation", RECEIVED: "Received · expense recorded" };
 export type Person = { id: string; name: string };
 export type BudgetRequest = {
+  revision: number;
+  items?: BudgetItem[] | null;
+  canEdit?: boolean;
   approvalStages: number;
   href?: string;
   external?: boolean;
@@ -31,7 +35,7 @@ export type BudgetRequest = {
     id: string;
     actor: Person;
     stage: "SUBMITTED" | "MAIN" | "SECOND" | "PAYMENT";
-    action: "SUBMITTED" | "APPROVED" | "REJECTED" | "REASSIGNED" | "FUNDS_RECEIVED" | "CASH_HANDED_OVER" | "RECEIPT_CONFIRMED";
+    action: "EDITED" | "SUBMITTED" | "APPROVED" | "REJECTED" | "REASSIGNED" | "FUNDS_RECEIVED" | "CASH_HANDED_OVER" | "RECEIPT_CONFIRMED";
     comment: string | null;
     createdAt: string;
   }[];

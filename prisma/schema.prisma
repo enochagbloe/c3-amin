@@ -221,6 +221,7 @@ enum BudgetRequestStage {
 }
 
 enum BudgetRequestAction {
+  EDITED
   FUNDS_RECEIVED
   CASH_HANDED_OVER
   RECEIPT_CONFIRMED
@@ -231,34 +232,37 @@ enum BudgetRequestAction {
 }
 
 model BudgetRequest {
+  revision           Int                     @default(1)
+  items              Json?
+  revisions          BudgetRequestRevision[]
   reportDetails      CashReportDetails?
-  approvalStages     Int                  @default(2)
+  approvalStages     Int                     @default(2)
   payoutItem         PayoutItem?
   recentVisits       OrganizationRecent[]
-  cashStatus         CashStatus           @default(NOT_RELEASED)
+  cashStatus         CashStatus              @default(NOT_RELEASED)
   reviewerReceivedAt DateTime?
   handedOverAt       DateTime?
   receiptConfirmedAt DateTime?
   paymentReference   String?
   expense            ExpenseTracker?
   notifications      BudgetNotification[]
-  id                 String               @id @default(uuid())
+  id                 String                  @id @default(uuid())
   organizationId     String
-  organization       Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization       Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   requesterId        String
-  requester          User                 @relation("BudgetRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  requester          User                    @relation("BudgetRequester", fields: [requesterId], references: [id], onDelete: Restrict)
   mainApproverId     String
-  mainApprover       User                 @relation("MainBudgetApprover", fields: [mainApproverId], references: [id], onDelete: Restrict)
+  mainApprover       User                    @relation("MainBudgetApprover", fields: [mainApproverId], references: [id], onDelete: Restrict)
   secondApproverId   String?
-  secondApprover     User?                @relation("SecondBudgetApprover", fields: [secondApproverId], references: [id], onDelete: Restrict)
+  secondApprover     User?                   @relation("SecondBudgetApprover", fields: [secondApproverId], references: [id], onDelete: Restrict)
   title              String
   description        String
-  amount             Decimal              @db.Decimal(14, 2)
-  currency           String               @default("USD")
+  amount             Decimal                 @db.Decimal(14, 2)
+  currency           String                  @default("USD")
   neededBy           DateTime?
-  status             BudgetRequestStatus  @default(PENDING_MAIN)
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
+  status             BudgetRequestStatus     @default(PENDING_MAIN)
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
   events             BudgetRequestEvent[]
 
   @@index([organizationId, requesterId, createdAt])
@@ -267,6 +271,7 @@ model BudgetRequest {
 }
 
 model BudgetRequestEvent {
+  revision  Int                 @default(1)
   id        String              @id @default(uuid())
   requestId String
   request   BudgetRequest       @relation(fields: [requestId], references: [id], onDelete: Cascade)
@@ -530,4 +535,17 @@ model CashReportDetails {
   updatedAt             DateTime                   @updatedAt
 
   @@index([organizationId])
+}
+
+model BudgetRequestRevision {
+  id        String        @id @default(uuid())
+  requestId String
+  request   BudgetRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  revision  Int
+  snapshot  Json
+  actorId   String
+  actorName String
+  createdAt DateTime      @default(now())
+
+  @@unique([requestId, revision])
 }
