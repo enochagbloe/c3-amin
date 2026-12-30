@@ -1,3 +1,4 @@
+import { credentialAccount } from "@/lib/auth/credential-account";
 import NextAuth, { CredentialsSignin } from "next-auth";
 class LoginFailure extends CredentialsSignin {
   constructor(code: string) {
@@ -19,13 +20,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         const parsed = SignInSchema.safeParse(credentials);
         if (!parsed.success) return null;
         const { email, password } = parsed.data;
-        const account = await prisma.account.findFirst({
-          where: {
-            provider: "credentials",
-            user: { email: { equals: email, mode: "insensitive" } },
-          },
-          include: { user: true },
-        });
+        const account = await credentialAccount(email);
         if (!account?.password) throw new LoginFailure("email_not_found");
         if (account.user.status !== "active")
           throw new LoginFailure("account_inactive");
