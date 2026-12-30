@@ -7,13 +7,13 @@ import { Label } from "@/components/ui/label";
 import { budgetApi } from "@/lib/budget-requests/client";
 import { resetPasswordSchema } from "@/lib/password-reset/validation";
 export function ForgotPasswordForm() {
-  const [email, setEmail] = useState(""), [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [error, setError] = useState("");
+  const [email, setEmail] = useState(""), [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [resetUrl, setResetUrl] = useState(""), [error, setError] = useState("");
   async function submit(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
-    try { const result = await budgetApi<{ message: string }>("/api/password-reset/request", { method: "POST", body: JSON.stringify({ email }) }); setMessage(result.message); }
+    try { const result = await budgetApi<{ message: string; resetUrl: string }>("/api/password-reset/request", { method: "POST", body: JSON.stringify({ email }) }); setMessage(result.message); setResetUrl(result.resetUrl); }
     catch (error) { setError((error as Error).message); } finally { setBusy(false); }
   }
-  return <div className="mt-8 space-y-5"><p className="text-sm text-muted-foreground">Cannot receive email? Ask your organization owner for a private recovery link from Settings → Team. Open that link to choose your new password.</p>{message ? <p role="status" className="text-sm">{message}</p> : <form onSubmit={submit} className="space-y-5"><div className="space-y-2"><Label htmlFor="reset-email">Email address</Label><Input id="reset-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} disabled={busy} /></div>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<Button className="w-full" disabled={busy}>{busy ? "Requesting…" : "Send reset link"}</Button></form>}<Link href="/sign-in" className="inline-block text-sm underline">Back to sign in</Link></div>;
+  return <div className="mt-8 space-y-5">{message ? <div className="space-y-4"><p role="status" className="text-sm">{message}</p><Button asChild className="w-full"><a href={resetUrl}>Reset my password</a></Button><Input aria-label="Password reset URL" value={resetUrl} readOnly onFocus={event => event.target.select()} /><Button variant="outline" onClick={() => void navigator.clipboard.writeText(resetUrl)}>Copy reset link</Button></div> : <form onSubmit={submit} className="space-y-5"><div className="space-y-2"><Label htmlFor="reset-email">Email address</Label><Input id="reset-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} disabled={busy} /></div>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<Button className="w-full" disabled={busy}>{busy ? "Requesting…" : "Generate reset link"}</Button></form>}<Link href="/sign-in" className="inline-block text-sm underline">Back to sign in</Link></div>;
 }
 export function ResetPasswordForm() {
   const [token, setToken] = useState<string | null>(null), [password, setPassword] = useState(""), [confirmPassword, setConfirmPassword] = useState(""), [busy, setBusy] = useState(false), [done, setDone] = useState(false), [error, setError] = useState("");
