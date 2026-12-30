@@ -1,3 +1,4 @@
+import { credentialAccount } from "@/lib/auth/credential-account";
 import "server-only";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
@@ -26,8 +27,8 @@ export async function requestPasswordReset(input: unknown) {
     if (!(error instanceof Prisma.PrismaClientKnownRequestError && ["P2034", "P2002"].includes(error.code))) throw error;
   }
   if (!allowed) throw new RequestError(429, "Please wait a minute before requesting another reset link.");
-  const account = await prisma.account.findFirst({ where: { provider: "credentials", password: { not: null }, user: { email: { equals: email, mode: "insensitive" }, status: "active" } }, select: { id: true, userId: true } });
-  if (!account || !(await prisma.organizationMember.findFirst({where:{userId:account.userId},select:{id:true}}))) throw new RequestError(404, "No active member account exists for this email address.");
+  const account = await credentialAccount(email);
+  if (!account || account.user.status !== "active") throw new RequestError(404, "No active password account exists for this email address.");
   const token = randomBytes(32).toString("base64url"), tokenHash = hash(token), issued = new Date();
   await prisma.passwordResetToken.upsert({ where: { accountId: account.id }, create: { accountId: account.id, tokenHash, expiresAt: new Date(issued.getTime() + 600000) }, update: { tokenHash, expiresAt: new Date(issued.getTime() + 600000), createdAt: issued } });
   const url = new URL("/reset-password", origin); url.hash = `token=${token}`;
